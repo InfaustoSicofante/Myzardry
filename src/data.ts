@@ -121,7 +121,8 @@ export const MONSTERS: Record<string, MonsterDef> = {
 
 export const RANDOM_TABLE = ['guscio', 'guscio', 'minatore', 'falena', 'falena', 'mastino'];
 
-// Legenda: # muro, . pavimento, < scale per la citta, D porta, T trappola, C scrigno, B guardiano
+// Legenda: # muro, . pavimento, < scale per la citta, D porta, T trappola, C scrigno, B guardiano,
+// \\ e / corridoi diagonali (vedi grid.ts)
 export const FLOOR1 = [
   '################',
   '#<..#......#..C#',
@@ -132,16 +133,16 @@ export const FLOOR1 = [
   '###.#.####.#####',
   '#...#......#..B#',
   '#.#.######.#D#.#',
-  '#.#.......T#.#.#',
-  '#.#####.####.#.#',
-  '#.....#.#....#.#',
-  '#.###.#.#.####.#',
-  '#.#C..#...#....#',
-  '#.#####.#.#.##.#',
+  '#.#....#..T#.#.#',
+  '#.#####\\####.#.#',
+  '#.....##\\#...#.#',
+  '#.###.###\\####.#',
+  '#.#C..####.....#',
+  '#.############.#',
   '################',
 ];
 
-export const START = { x: 1, y: 1, dir: 2 };
+export const START = { x: 1, y: 1, dir: 4 }; // direzioni a 8 passi: 4 = sud
 
 export function xpForLevel(level: number) {
   // esperienza totale necessaria per raggiungere `level`

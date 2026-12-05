@@ -1,6 +1,7 @@
 // Abissi di Morvane – prototipo v0.1
 import { CLASSES, Character, FLOOR1, MONSTERS, RANDOM_TABLE, SPELLS, START, makeParty, xpForLevel } from './data';
 import { DIRS, DungeonView } from './renderer';
+import { allowsDiagonal, canMove, diagSegments, isDiag, wallSegments } from './grid';
 import { Action, Combat } from './combat';
 import { alive, canAct, chance, frontRow, levelUp, rand, roll } from './rules';
 
@@ -8,13 +9,14 @@ const SAVE_KEY = 'morvane-save-v1';
 const MAP = FLOOR1;
 const H = MAP.length, W = MAP[0].length;
 const $ = (id: string) => document.getElementById(id)!;
-const DIR_NAMES = ['Nord', 'Est', 'Sud', 'Ovest'];
+const DIR_NAMES = ['Nord', 'Nord-est', 'Est', 'Sud-est', 'Sud', 'Sud-ovest', 'Ovest', 'Nord-ovest'];
 
 interface Save {
   party: Character[]; gold: number; where: 'town' | 'dungeon';
   x: number; y: number; dir: number;
   opened: string[]; chests: string[]; traps: string[]; explored: string[];
   bossDead: boolean; known: string[]; fast: boolean;
+  v: number; // 2 = direzioni a 8 passi
 }
 
 // ---- Stato ---------------------------------------------------------------
@@ -27,7 +29,7 @@ const sets = { opened: new Set<string>(), chests: new Set<string>(), traps: new 
 function newGame(): Save {
   return {
     party: makeParty(), gold: 120, where: 'town', x: START.x, y: START.y, dir: START.dir,
-    opened: [], chests: [], traps: [], explored: [], bossDead: false, known: [], fast: false,
+    opened: [], chests: [], traps: [], explored: [], bossDead: false, known: [], fast: false, v: 2,
   };
 }
 function syncSets() {
@@ -44,7 +46,11 @@ function load(): boolean {
   let raw: string | null = null;
   try { raw = localStorage.getItem(SAVE_KEY); } catch { return false; }
   if (!raw) return false;
-  try { s = { ...newGame(), ...JSON.parse(raw) }; syncSets(); return true; } catch { return false; }
+  try {
+    const data = JSON.parse(raw);
+    if (!data.v) { data.dir = (data.dir ?? 0) * 2; data.v = 2; } // salvataggi della v0.1 avevano 4 direzioni
+    s = { ...newGame(), ...data }; syncSets(); return true;
+  } catch { return false; }
 }
 
 // ---- Vista ---------------------------------------------------------------
@@ -80,7 +86,10 @@ function renderParty(active = -1) {
 function renderHud() {
   $('compass').innerHTML = `Piano 1 · <b>${DIR_NAMES[s.dir]}</b> · ${s.x},${s.y}`;
   const here = MAP[s.y][s.x];
-  $('hint').textContent = mode === 'explore' && here === '<' ? 'Scale verso Morvane – premi Invio per risalire' : '';
+  $('hint').textContent = mode !== 'explore' ? ''
+    : here === '<' ? 'Scale verso Morvane – premi Invio per risalire'
+    : !isDiag(here) && allowsDiagonal(MAP, s.x, s.y) && s.dir % 2 === 0 ? 'Passaggio diagonale: ruota di 45° con Q/E'
+    : '';
   drawMap($('minimap') as HTMLCanvasElement, 16, true);
   view.setState(sets.opened, sets.chests, sets.traps, !s.bossDead);
 }
@@ -97,18 +106,26 @@ function drawMap(cv: HTMLCanvasElement, cell: number, local: boolean) {
     if (!sets.explored.has(k) || MAP[y][x] === '#') continue;
     const px = (x - ox) * cell, py = (y - oy) * cell;
     const ch = MAP[y][x];
-    g.fillStyle = '#3a3226'; g.fillRect(px, py, cell, cell);
+    g.fillStyle = '#3a3226';
+    if (isDiag(ch)) {
+      const m = ch === '\\' ? 1 : -1, c = px + cell / 2, h2 = cell / 2;
+      const pts = [[-1, -1], [0, -1], [1, 0], [1, 1], [0, 1], [-1, 0]];
+      g.beginPath();
+      pts.forEach(([u, v], i) => (i ? g.lineTo : g.moveTo).call(g, c + u * m * h2, py + (v + 1) * h2));
+      g.fill();
+    } else g.fillRect(px, py, cell, cell);
     g.fillStyle = '#d8b45a';
     if (ch === '<') { g.font = `${cell * 0.8}px Georgia`; g.fillText('↑', px + cell * 0.25, py + cell * 0.8); }
     if (ch === 'C' && !sets.chests.has(k)) { g.fillStyle = '#c99a3a'; g.fillRect(px + cell * 0.3, py + cell * 0.35, cell * 0.4, cell * 0.3); }
     if (ch === 'T' && sets.traps.has(k)) { g.fillStyle = '#c0392b'; g.fillRect(px + cell * 0.3, py + cell * 0.3, cell * 0.4, cell * 0.4); }
     if (ch === 'B' && !s.bossDead) { g.fillStyle = '#7dff6a'; g.beginPath(); g.arc(px + cell / 2, py + cell / 2, cell * 0.25, 0, 7); g.fill(); }
     g.strokeStyle = '#c8b48a'; g.lineWidth = Math.max(1.5, cell / 10);
+    const segs = isDiag(ch) ? diagSegments(MAP, x, y) : wallSegments(MAP, x, y);
     g.beginPath();
-    if (solid(x, y - 1)) { g.moveTo(px, py); g.lineTo(px + cell, py); }
-    if (solid(x + 1, y)) { g.moveTo(px + cell, py); g.lineTo(px + cell, py + cell); }
-    if (solid(x, y + 1)) { g.moveTo(px, py + cell); g.lineTo(px + cell, py + cell); }
-    if (solid(x - 1, y)) { g.moveTo(px, py); g.lineTo(px, py + cell); }
+    for (const [ax, ay, bx, by] of segs) {
+      g.moveTo(px + (ax + 1) * cell / 2, py + (ay + 1) * cell / 2);
+      g.lineTo(px + (bx + 1) * cell / 2, py + (by + 1) * cell / 2);
+    }
     g.stroke();
     if (ch === 'D') {
       g.fillStyle = sets.opened.has(k) ? '#5a4128' : '#a0703a';
@@ -118,7 +135,7 @@ function drawMap(cv: HTMLCanvasElement, cell: number, local: boolean) {
   }
   // freccia del party
   const px = (s.x - ox) * cell + cell / 2, py = (s.y - oy) * cell + cell / 2;
-  g.save(); g.translate(px, py); g.rotate((s.dir * Math.PI) / 2);
+  g.save(); g.translate(px, py); g.rotate((s.dir * Math.PI) / 4);
   g.fillStyle = '#ff5a3a'; g.beginPath();
   g.moveTo(0, -cell * 0.38); g.lineTo(cell * 0.3, cell * 0.3); g.lineTo(-cell * 0.3, cell * 0.3); g.closePath(); g.fill();
   g.restore();
@@ -127,15 +144,15 @@ function drawMap(cv: HTMLCanvasElement, cell: number, local: boolean) {
 function explore() {
   // segna come esplorate la cella attuale e quelle visibili in linea retta
   sets.explored.add(`${s.x},${s.y}`);
-  for (const d of DIRS) {
+  DIRS.forEach((d, i) => {
     let x = s.x, y = s.y;
-    for (let i = 0; i < 3; i++) {
+    for (let n = 0; n < 3; n++) {
+      if (!canMove(MAP, x, y, i)) break;
       x += d.x; y += d.y;
-      if (x < 0 || y < 0 || x >= W || y >= H || MAP[y][x] === '#') break;
       sets.explored.add(`${x},${y}`);
       if (MAP[y][x] === 'D' && !sets.opened.has(`${x},${y}`)) break;
     }
-  }
+  });
 }
 
 // ---- Movimento -----------------------------------------------------------
@@ -143,14 +160,17 @@ async function step(rel: number, turn = 0) {
   if (busy) return;
   if (turn) {
     busy = true;
-    s.dir = (s.dir + turn + 4) % 4;
+    // si ruota di 45 gradi solo dove c'e' un corridoio diagonale, altrimenti di 90
+    const stepSize = allowsDiagonal(MAP, s.x, s.y) || s.dir % 2 ? 1 : 2;
+    s.dir = (s.dir + turn * stepSize + 8) % 8;
     await view.moveTo(s.x, s.y, s.dir, 0.14);
     busy = false; renderHud(); return;
   }
-  const d = DIRS[(s.dir + rel) % 4];
+  const di = (s.dir + rel) % 8;
+  const d = DIRS[di];
   const nx = s.x + d.x, ny = s.y + d.y;
   const ch = MAP[ny]?.[nx] ?? '#';
-  if (ch === '#') { view.bump(); return; }
+  if (!canMove(MAP, s.x, s.y, di)) { view.bump(); return; }
   busy = true;
   const k = `${nx},${ny}`;
   if (ch === 'D' && !sets.opened.has(k)) { sets.opened.add(k); log('La porta cigola e si apre.', 'dim'); view.setState(sets.opened, sets.chests, sets.traps, !s.bossDead); }
@@ -197,7 +217,7 @@ async function cellEvent(ch: string, k: string) {
     startCombat(['custode']);
     return;
   }
-  if (ch === '.' && stepsSinceFight > 4 && chance(9)) {
+  if ((ch === '.' || isDiag(ch)) && stepsSinceFight > 4 && chance(9)) {
     const ids = [RANDOM_TABLE[rand(RANDOM_TABLE.length)]];
     if (chance(35)) ids.push(RANDOM_TABLE[rand(RANDOM_TABLE.length)]);
     startCombat([...new Set(ids)]);
@@ -457,7 +477,7 @@ function gameOver() {
 // ---- Input ---------------------------------------------------------------
 const HELP = `<b style="color:var(--gold)">Comandi</b><br>
 <kbd>W</kbd>/<kbd>↑</kbd> avanti · <kbd>S</kbd>/<kbd>↓</kbd> indietro<br>
-<kbd>A</kbd> <kbd>D</kbd> passo laterale · <kbd>Q</kbd> <kbd>E</kbd> / <kbd>←</kbd> <kbd>→</kbd> ruota<br>
+<kbd>A</kbd> <kbd>D</kbd> passo laterale · <kbd>Q</kbd> <kbd>E</kbd> / <kbd>←</kbd> <kbd>→</kbd> ruota (45° nei passaggi diagonali)<br>
 <kbd>M</kbd> mappa · <kbd>P</kbd> salva · <kbd>Invio</kbd> usa le scale<br>
 <kbd>1-4</kbd> azioni in combattimento · <kbd>R</kbd> ripeti round<br>
 <kbd>V</kbd> velocità combattimento · <kbd>H</kbd> mostra/nascondi aiuto`;
@@ -478,7 +498,7 @@ window.addEventListener('keydown', e => {
   }
   if (mode !== 'explore') return;
   const moves: Record<string, [number, number]> = {
-    w: [0, 0], arrowup: [0, 0], s: [2, 0], arrowdown: [2, 0], a: [3, 0], d: [1, 0],
+    w: [0, 0], arrowup: [0, 0], s: [4, 0], arrowdown: [4, 0], a: [6, 0], d: [2, 0],
     q: [0, -1], arrowleft: [0, -1], e: [0, 1], arrowright: [0, 1],
   };
   if (moves[k]) { e.preventDefault(); const [rel, turn] = moves[k]; step(rel, turn); return; }
@@ -507,4 +527,4 @@ if (!load()) { s = newGame(); syncSets(); }
 log('Benvenuti a Morvane. Premete H per i comandi.', 'gold');
 boot();
 // esposto per i test automatici
-(window as unknown as { __game: unknown }).__game = { get s() { return s; }, get mode() { return mode; }, MONSTERS, startCombat };
+(window as unknown as { __game: unknown }).__game = { get s() { return s; }, get mode() { return mode; }, MONSTERS, startCombat, view };

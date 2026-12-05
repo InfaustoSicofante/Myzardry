@@ -1,13 +1,12 @@
 // Vista 3D in prima persona del dungeon a griglia.
 import * as THREE from 'three';
 import * as T from './textures';
+import { DIRS8, diagSegments, isDiag, wallSegments } from './grid';
 
 export const CELL = 2;
 const WALL_H = 2.2;
 const EYE = 1.0;
-export const DIRS = [
-  { x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 },
-];
+export const DIRS = DIRS8;
 
 export class DungeonView {
   renderer: THREE.WebGLRenderer;
@@ -49,35 +48,54 @@ export class DungeonView {
   }
 
   private build() {
-    const wallMat = new THREE.MeshLambertMaterial({ map: T.fileTexture('wall', T.stoneWall) });
+    const wallMat = new THREE.MeshLambertMaterial({ map: T.fileTexture('wall', T.stoneWall), side: THREE.DoubleSide });
     const floorMat = new THREE.MeshLambertMaterial({ map: T.fileTexture('floor', T.floorTiles) });
     const ceilMat = new THREE.MeshLambertMaterial({ map: T.fileTexture('ceiling', T.ceilingRock) });
     const doorMat = new THREE.MeshLambertMaterial({ map: T.fileTexture('door', T.doorWood) });
     const trapMat = new THREE.MeshLambertMaterial({ map: T.trapTiles() });
     const chestMat = new THREE.MeshLambertMaterial({ map: T.chestTexture() });
-    const wallGeo = new THREE.PlaneGeometry(CELL, WALL_H);
     const flatGeo = new THREE.PlaneGeometry(CELL, CELL);
     const H = this.map.length, W = this.map[0].length;
     const solid = (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H || this.map[y][x] === '#';
+    const h = CELL / 2;
+    const addWall = (cx: number, cz: number, [ax, az, bx, bz]: number[]) => {
+      // segmento in coordinate locali della cella (mezza cella = 1)
+      const x1 = cx + ax * h, z1 = cz + az * h, x2 = cx + bx * h, z2 = cz + bz * h;
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      const geo = new THREE.PlaneGeometry(len, WALL_H);
+      const uv = geo.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * len / CELL);
+      const m = new THREE.Mesh(geo, wallMat);
+      m.position.set((x1 + x2) / 2, WALL_H / 2, (z1 + z2) / 2);
+      m.rotation.y = Math.atan2(-(z2 - z1), x2 - x1);
+      this.scene.add(m);
+    };
+    const floored = new Set<string>();
+    const addFloor = (x: number, y: number) => {
+      const k = `${x},${y}`;
+      if (floored.has(k)) return;
+      floored.add(k);
+      const floor = new THREE.Mesh(flatGeo, floorMat);
+      floor.rotation.x = -Math.PI / 2; floor.position.set(x * CELL, 0, y * CELL);
+      this.scene.add(floor);
+      const ceil = new THREE.Mesh(flatGeo, ceilMat);
+      ceil.rotation.x = Math.PI / 2; ceil.position.set(x * CELL, WALL_H, y * CELL);
+      this.scene.add(ceil);
+    };
 
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const ch = this.map[y][x];
       if (ch === '#') continue;
       const cx = x * CELL, cz = y * CELL;
-      const floor = new THREE.Mesh(flatGeo, floorMat);
-      floor.rotation.x = -Math.PI / 2; floor.position.set(cx, 0, cz);
-      this.scene.add(floor);
-      const ceil = new THREE.Mesh(flatGeo, ceilMat);
-      ceil.rotation.x = Math.PI / 2; ceil.position.set(cx, WALL_H, cz);
-      this.scene.add(ceil);
+      addFloor(x, y);
+      if (isDiag(ch)) {
+        // corridoio obliquo: il pavimento copre anche gli angoli delle celle di roccia attraversate
+        for (const d of [0, 2, 4, 6]) addFloor(x + DIRS8[d].x, y + DIRS8[d].y);
+        for (const seg of diagSegments(this.map, x, y)) addWall(cx, cz, seg);
+        continue;
+      }
       // muri solo sui lati che confinano con roccia
-      DIRS.forEach((d, i) => {
-        if (!solid(x + d.x, y + d.y)) return;
-        const m = new THREE.Mesh(wallGeo, wallMat);
-        m.position.set(cx + d.x * CELL / 2, WALL_H / 2, cz + d.y * CELL / 2);
-        m.rotation.y = -i * Math.PI / 2; // faccia verso l'interno della cella
-        this.scene.add(m);
-      });
+      for (const seg of wallSegments(this.map, x, y)) addWall(cx, cz, seg);
       const key = `${x},${y}`;
       if (ch === 'D') {
         const ns = solid(x - 1, y) && solid(x + 1, y); // corridoio nord-sud
@@ -135,12 +153,12 @@ export class DungeonView {
   place(x: number, y: number, dir: number) {
     this.anim = undefined;
     this.camera.position.set(x * CELL, EYE, y * CELL);
-    this.yaw = -dir * Math.PI / 2;
+    this.yaw = -dir * Math.PI / 4;
   }
 
   moveTo(x: number, y: number, dir: number, dur = 0.16): Promise<void> {
     return new Promise(res => {
-      let yaw1 = -dir * Math.PI / 2;
+      let yaw1 = -dir * Math.PI / 4;
       while (yaw1 - this.yaw > Math.PI) yaw1 -= Math.PI * 2;
       while (yaw1 - this.yaw < -Math.PI) yaw1 += Math.PI * 2;
       this.anim = {
@@ -188,7 +206,8 @@ export class DungeonView {
       this.yaw = a.yaw0 + (a.yaw1 - a.yaw0) * e;
       if (k >= 1) { this.anim = undefined; this.yaw = a.yaw1; a.done(); }
     }
-    this.camera.rotation.set(0, this.yaw, 0);
+    // piccolo scarto: con alcuni driver software una vista esattamente a 45° campiona male le texture
+    this.camera.rotation.set(0, this.yaw + 1e-4, 0);
     const bob = this.anim ? Math.sin(this.anim.t * Math.PI) * 0.03 : 0;
     this.camera.position.y = EYE + bob;
     if (this.shake > 0) {
