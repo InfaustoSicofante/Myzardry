@@ -49,10 +49,10 @@ export class DungeonView {
   }
 
   private build() {
-    const wallMat = new THREE.MeshLambertMaterial({ map: T.stoneWall() });
-    const floorMat = new THREE.MeshLambertMaterial({ map: T.floorTiles() });
-    const ceilMat = new THREE.MeshLambertMaterial({ map: T.ceilingRock() });
-    const doorMat = new THREE.MeshLambertMaterial({ map: T.doorWood() });
+    const wallMat = new THREE.MeshLambertMaterial({ map: T.fileTexture('wall', T.stoneWall) });
+    const floorMat = new THREE.MeshLambertMaterial({ map: T.fileTexture('floor', T.floorTiles) });
+    const ceilMat = new THREE.MeshLambertMaterial({ map: T.fileTexture('ceiling', T.ceilingRock) });
+    const doorMat = new THREE.MeshLambertMaterial({ map: T.fileTexture('door', T.doorWood) });
     const trapMat = new THREE.MeshLambertMaterial({ map: T.trapTiles() });
     const chestMat = new THREE.MeshLambertMaterial({ map: T.chestTexture() });
     const wallGeo = new THREE.PlaneGeometry(CELL, WALL_H);
@@ -162,10 +162,10 @@ export class DungeonView {
       const boss = g.id === 'custode';
       const mat = new THREE.SpriteMaterial({ map: T.monsterTexture(g.id), depthTest: false, transparent: true });
       const s = new THREE.Sprite(mat);
-      const size = boss ? 1.1 : 0.46 + Math.min(g.alive, 4) * 0.03;
+      const size = boss ? 0.95 : 0.5 + Math.min(g.alive, 4) * 0.03;
       s.scale.set(size, size, 1);
       s.renderOrder = 10;
-      s.userData = { slot: (i - (n - 1) / 2) * 0.62, base: boss ? 1.0 : 0.9, flash: 0 };
+      s.userData = { slot: (i - (n - 1) / 2) * 0.62, base: boss ? 0.92 : 0.88, flash: 0, size };
       this.scene.add(s);
       this.monsterSprites.push(s);
     });
@@ -206,11 +206,17 @@ export class DungeonView {
     this.monsterSprites.forEach((s, i) => {
       const u = s.userData;
       s.position.copy(this.camera.position).addScaledVector(fwd, 0.85).addScaledVector(right, u.slot * 0.85);
+      const asp = (s.material as THREE.SpriteMaterial).map?.userData.aspect ?? 1;
+      s.scale.set(u.size * Math.min(asp, 1.4), u.size * Math.min(1, 1.4 / asp), 1);
       s.position.y = u.base + Math.sin(time * 2 + i) * 0.015;
       if (u.flash > 0) { u.flash -= dt; (s.material as THREE.SpriteMaterial).color.setRGB(1, 0.3, 0.3); }
       else (s.material as THREE.SpriteMaterial).color.setRGB(1, 1, 1);
     });
-    if (this.bossSprite?.visible) this.bossSprite.position.y = 1.0 + Math.sin(time * 1.5) * 0.04;
+    if (this.bossSprite?.visible) {
+      const asp = (this.bossSprite.material as THREE.SpriteMaterial).map?.userData.aspect ?? 1;
+      this.bossSprite.scale.set(2.0 * Math.min(asp, 1), 2.0 * Math.min(1, 1 / asp), 1);
+      this.bossSprite.position.y = 1.0 + Math.sin(time * 1.5) * 0.04;
+    }
     this.renderer.render(this.scene, this.camera);
   }
 }

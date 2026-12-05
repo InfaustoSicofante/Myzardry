@@ -199,14 +199,37 @@ const ART: Record<string, MonsterArt> = {
   },
 };
 
+// ---- Grafica di とり夫 (vedi CREDITS.md) --------------------------------
+const loader = new THREE.TextureLoader();
+
+/** Texture da file in public/assets/tex, con ripiego su quella generata se il file manca. */
+export function fileTexture(name: string, fallback: () => THREE.Texture, repeat = 1) {
+  const fb = fallback();
+  const t = loader.load(`./assets/tex/${name}.jpg`, () => { fb.dispose(); }, undefined, () => {
+    (t as THREE.Texture<unknown>).image = fb.image; t.needsUpdate = true;
+  });
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repeat, repeat);
+  t.anisotropy = 8;
+  return t;
+}
+
 const spriteCache = new Map<string, THREE.Texture>();
+/** Sprite del mostro; userData.aspect = larghezza/altezza quando l'immagine e' caricata. */
 export function monsterTexture(id: string) {
   let t = spriteCache.get(id);
   if (!t) {
-    const S = 128, [c, g] = canvas(S);
-    ART[id]?.(g, S);
-    t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
+    const tex = loader.load(`./assets/mon/${id}.png`, img => {
+      tex.userData.aspect = img.image.width / img.image.height;
+    }, undefined, () => {
+      const S = 128, [c, g] = canvas(S);
+      ART[id]?.(g, S);
+      (tex as THREE.Texture<unknown>).image = c; tex.needsUpdate = true; tex.userData.aspect = 1;
+    });
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.userData.aspect = 1;
+    t = tex;
     spriteCache.set(id, t);
   }
   return t;
