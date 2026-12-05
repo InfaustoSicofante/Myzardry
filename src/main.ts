@@ -4,6 +4,7 @@ import { DIRS, DungeonView } from './renderer';
 import { allowsDiagonal, canMove, diagSegments, isDiag, wallSegments } from './grid';
 import { Action, Combat } from './combat';
 import { alive, canAct, chance, frontRow, levelUp, rand, roll } from './rules';
+import { ambience, heartbeat, initAudio, sfx, toggleMute } from './audio';
 
 const SAVE_KEY = 'morvane-save-v1';
 const MAP = FLOOR1;
@@ -67,6 +68,7 @@ function log(text: string, cls = '') {
 const wait = (ms: number) => new Promise<void>(r => setTimeout(r, s.fast ? ms * 0.35 : ms));
 
 function renderParty(active = -1) {
+  updateHeartbeat();
   const front = frontRow(s.party);
   const el = $('party');
   el.innerHTML = `<div class="rowlabel"><span>Prima fila · seconda fila</span><span>Oro: ${s.gold}</span></div>`;
@@ -82,6 +84,21 @@ function renderParty(active = -1) {
     el.appendChild(d);
   });
 }
+
+/** Battito cardiaco se il party sta per cadere: meno di un quarto dei PV totali. */
+function updateHeartbeat() {
+  const hp = s.party.reduce((a, c) => a + c.hp, 0), max = s.party.reduce((a, c) => a + c.maxHp, 0);
+  heartbeat(mode !== 'town' && mode !== 'gameover' && s.party.some(alive) && hp < max * 0.25);
+}
+/** Ambienza in base al luogo: città, guardiano o dungeon. */
+function updateAmbience() {
+  if (mode === 'town') ambience('town');
+  else if (mode === 'gameover') ambience(null);
+  else if (combat?.groups.some(g => g.def.ability === 'boss')) ambience('boss');
+  else ambience('dungeon');
+}
+// sussurri occasionali nel buio
+setInterval(() => { if (mode === 'explore' && chance(30)) sfx('whisper', 0.6 + Math.random() * 0.4); }, 25000);
 
 function renderHud() {
   $('compass').innerHTML = `Piano 1 · <b>${DIR_NAMES[s.dir]}</b> · ${s.x},${s.y}`;
@@ -163,6 +180,7 @@ async function step(rel: number, turn = 0) {
     // si ruota di 45 gradi solo dove c'e' un corridoio diagonale, altrimenti di 90
     const stepSize = allowsDiagonal(MAP, s.x, s.y) || s.dir % 2 ? 1 : 2;
     s.dir = (s.dir + turn * stepSize + 8) % 8;
+    sfx('step', 0.4);
     await view.moveTo(s.x, s.y, s.dir, 0.14);
     busy = false; renderHud(); return;
   }
@@ -170,11 +188,12 @@ async function step(rel: number, turn = 0) {
   const d = DIRS[di];
   const nx = s.x + d.x, ny = s.y + d.y;
   const ch = MAP[ny]?.[nx] ?? '#';
-  if (!canMove(MAP, s.x, s.y, di)) { view.bump(); return; }
+  if (!canMove(MAP, s.x, s.y, di)) { view.bump(); sfx('bump', 0.7); return; }
   busy = true;
   const k = `${nx},${ny}`;
-  if (ch === 'D' && !sets.opened.has(k)) { sets.opened.add(k); log('La porta cigola e si apre.', 'dim'); view.setState(sets.opened, sets.chests, sets.traps, !s.bossDead); }
+  if (ch === 'D' && !sets.opened.has(k)) { sets.opened.add(k); sfx('door'); log('La porta cigola e si apre.', 'dim'); view.setState(sets.opened, sets.chests, sets.traps, !s.bossDead); }
   s.x = nx; s.y = ny;
+  sfx('step');
   await view.moveTo(s.x, s.y, s.dir);
   explore();
   renderHud();
@@ -187,13 +206,14 @@ async function cellEvent(ch: string, k: string) {
   if (ch === 'T' && !sets.traps.has(k)) {
     sets.traps.add(k);
     const thief = s.party.find(c => c.cls === 'ladro' && canAct(c));
-    if (thief && chance(45 + (thief.stats.des - 10) * 5)) log(`${thief.name} nota una piastra a pressione e la evita.`, 'good');
+    if (thief && chance(45 + (thief.stats.des - 10) * 5)) { sfx('trap', 0.6); log(`${thief.name} nota una piastra a pressione e la evita.`, 'good'); }
     else {
+      sfx('trap'); sfx('boulder', 1, 0.35); sfx('phit', 0.8, 0.5);
       log('Scatta una trappola: spuntoni dal pavimento!', 'bad'); view.hit();
       const victims = s.party.filter(alive).sort(() => Math.random() - 0.5).slice(0, 2);
       for (const v of victims) {
         const dmg = roll([1, 6, 0]); v.hp = Math.max(0, v.hp - dmg);
-        if (v.hp === 0) { v.status = 'dead'; log(`${v.name} cade a terra!`, 'bad'); } else log(`${v.name} subisce ${dmg} ${dmg === 1 ? "danno" : "danni"}.`, 'bad');
+        if (v.hp === 0) { v.status = 'dead'; sfx('ko', 1, 0.7); log(`${v.name} cade a terra!`, 'bad'); } else log(`${v.name} subisce ${dmg} ${dmg === 1 ? "danno" : "danni"}.`, 'bad');
       }
       checkWipe();
     }
@@ -201,17 +221,20 @@ async function cellEvent(ch: string, k: string) {
   }
   if (ch === 'C' && !sets.chests.has(k)) {
     sets.chests.add(k);
+    sfx('chest');
     if (k === '14,1') {
-      const gold = 60 + roll([2, 10, 0]); s.gold += gold;
+      const gold = 60 + roll([2, 10, 0]); s.gold += gold; sfx('gold', 1, 0.8); sfx('gold', 0.8, 1.0);
       log(`Nello scrigno: ${gold} monete d'oro e un vecchio sigillo minerario.`, 'gold');
     } else {
       const w = s.party.find(c => c.name === 'Ilsa') ?? s.party[0];
       w.weapon = { name: 'Lama del Pozzo', dmg: [1, 8, 2] };
+      sfx('miss', 0.8, 0.8);
       log(`Nello scrigno: la Lama del Pozzo (1d8+2). ${w.name} la impugna.`, 'gold');
     }
     renderParty(); renderHud(); return;
   }
   if (ch === 'B' && !s.bossDead) {
+    sfx('roar');
     log("Il colosso di ottone si volta. L'astrolabio sul suo petto si accende di verde.", 'bad');
     await wait(500);
     startCombat(['custode']);
@@ -240,6 +263,9 @@ function startCombat(ids: string[]) {
     partyHit: () => view.hit(),
   });
   const names = combat.liveGroups().map(e => combat!.groupName(e.g)).join(' e ');
+  sfx('encounter');
+  if (ids.includes('mastino') || ids.includes('custode')) sfx('roar', 0.8, 0.6);
+  updateAmbience();
   log(`Incontro! Davanti a voi: ${names}.`, 'bad');
   $('combat').classList.remove('hidden');
   view.showMonsters(combat.groups.map(g => ({ id: g.def.id, alive: combat!.aliveIn(g) })));
@@ -375,6 +401,7 @@ function afterRound(res: 'win' | 'lose' | 'continue') {
   for (const g of combat!.groups) {
     if (!sets.known.has(g.def.id)) { sets.known.add(g.def.id); log(`Ora sapete cosa erano: ${g.def.plural}.`, 'magic'); }
   }
+  sfx('victory', 0.8, 0.4); if (gold > 0) sfx('gold', 0.7, 0.2);
   log(`Vittoria! ${each} punti esperienza a testa e ${gold} monete d'oro.`, 'gold');
   if (living.some(c => c.xp >= xpForLevel(c.level + 1))) log('Qualcuno è pronto a salire di livello: riposate alla locanda.', 'gold');
   if (combat!.groups.some(g => g.def.ability === 'boss')) {
@@ -386,6 +413,7 @@ function afterRound(res: 'win' | 'lose' | 'continue') {
 
 function endCombat(_won: boolean) {
   combat = null; mode = 'explore';
+  updateAmbience();
   for (const c of s.party) if (c.status === 'sleep') c.status = 'ok';
   $('combat').classList.add('hidden');
   view.showMonsters([]);
@@ -400,6 +428,7 @@ function checkWipe() {
 let townMsg = '';
 function enterTown() {
   mode = 'town'; s.where = 'town';
+  updateAmbience(); heartbeat(false);
   for (const c of s.party) if (c.status === 'sleep') c.status = 'ok';
   save(true);
   renderTown();
@@ -431,6 +460,8 @@ function townAction(k: string) {
   if (k === '1') {
     const lines: string[] = [];
     for (const c of s.party) if (alive(c)) { c.hp = c.maxHp; c.charges = c.maxCharges; lines.push(...levelUp(c)); c.hp = c.maxHp; c.charges = c.maxCharges; }
+    sfx('coin');
+    if (lines.length) sfx('levelup', 1, 0.3);
     townMsg = 'Il party riposa alla Lanterna Spenta. PV e cariche ripristinati.' + (lines.length ? '\n' + lines.join('\n') : '');
     save(true);
   } else if (k === '2') {
@@ -438,8 +469,8 @@ function townAction(k: string) {
     for (const c of s.party.filter(x => x.status === 'dead')) {
       const cost = 40 * c.level;
       if (s.gold < cost) { lines.push(`Non c'è abbastanza oro per ${c.name} (${cost}).`); continue; }
-      s.gold -= cost;
-      if (chance(90)) { c.status = 'ok'; c.hp = 1; lines.push(`${c.name} torna a respirare.`); }
+      s.gold -= cost; sfx('coin');
+      if (chance(90)) { c.status = 'ok'; c.hp = 1; sfx('heal', 1, 0.4); lines.push(`${c.name} torna a respirare.`); }
       else lines.push(`Il rito per ${c.name} fallisce. Si può riprovare.`);
     }
     townMsg = lines.join('\n'); save(true);
@@ -449,6 +480,7 @@ function townAction(k: string) {
     townMsg = '';
     s.where = 'dungeon'; s.x = START.x; s.y = START.y; s.dir = START.dir;
     mode = 'explore'; stepsSinceFight = 0;
+    sfx('stairs'); sfx('descend', 0.9, 1.2); updateAmbience();
     view.place(s.x, s.y, s.dir); explore();
     log('Scendete la scala di legno. L\'aria sa di ferro e muschio.', 'dim');
     renderParty(); renderHud();
@@ -464,6 +496,7 @@ let confirmNew = false;
 
 function gameOver() {
   mode = 'gameover';
+  updateAmbience(); heartbeat(false);
   const g = $('gameover');
   g.classList.remove('hidden');
   g.innerHTML = `<div class="panel" style="width:420px"><h2>Il party è perito negli Abissi</h2>
@@ -480,15 +513,16 @@ const HELP = `<b style="color:var(--gold)">Comandi</b><br>
 <kbd>A</kbd> <kbd>D</kbd> passo laterale · <kbd>Q</kbd> <kbd>E</kbd> / <kbd>←</kbd> <kbd>→</kbd> ruota (45° nei passaggi diagonali)<br>
 <kbd>M</kbd> mappa · <kbd>P</kbd> salva · <kbd>Invio</kbd> usa le scale<br>
 <kbd>1-4</kbd> azioni in combattimento · <kbd>R</kbd> ripeti round<br>
-<kbd>V</kbd> velocità combattimento · <kbd>H</kbd> mostra/nascondi aiuto`;
+<kbd>V</kbd> velocità combattimento · <kbd>N</kbd> audio sì/no · <kbd>H</kbd> mostra/nascondi aiuto`;
 
 window.addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
-  if (k === 'h') { $('help').classList.toggle('hidden'); return; }
+  if (k === 'h') { sfx('menu', 0.6); $('help').classList.toggle('hidden'); return; }
+  if (k === 'n') { log(toggleMute() ? 'Audio disattivato (N per riattivarlo).' : 'Audio attivato.', 'dim'); return; }
   if (k === 'v') { s.fast = !s.fast; log(`Velocità combattimento: ${s.fast ? 'veloce' : 'normale'}.`, 'dim'); if (mode === 'combat') renderMenu(); return; }
   if (mode === 'town') { if ('1234'.includes(k)) townAction(k); return; }
   if (mode === 'gameover') { if (k === '1') $('go-load').click(); if (k === '2') $('go-new').click(); return; }
-  if (mode === 'automap') { if (k === 'm' || k === 'escape') { mode = 'explore'; $('automap').classList.add('hidden'); } return; }
+  if (mode === 'automap') { if (k === 'm' || k === 'escape') { sfx('map', 0.7); mode = 'explore'; $('automap').classList.add('hidden'); } return; }
   if (mode === 'combat') {
     if (busy) return;
     if (k === 'escape' || k === 'backspace') { back(); return; }
@@ -502,9 +536,9 @@ window.addEventListener('keydown', e => {
     q: [0, -1], arrowleft: [0, -1], e: [0, 1], arrowright: [0, 1],
   };
   if (moves[k]) { e.preventDefault(); const [rel, turn] = moves[k]; step(rel, turn); return; }
-  if (k === 'm') { mode = 'automap'; $('automap').classList.remove('hidden'); drawMap($('automap').querySelector('canvas')!, 32, false); return; }
+  if (k === 'm') { sfx('map'); mode = 'automap'; $('automap').classList.remove('hidden'); drawMap($('automap').querySelector('canvas')!, 32, false); return; }
   if (k === 'p') { s.where = 'dungeon'; save(); return; }
-  if (k === 'enter' && MAP[s.y][s.x] === '<') { log('Risalite verso la luce del giorno.', 'dim'); enterTown(); }
+  if (k === 'enter' && MAP[s.y][s.x] === '<') { sfx('stairs'); log('Risalite verso la luce del giorno.', 'dim'); enterTown(); }
 });
 
 // ---- Avvio ---------------------------------------------------------------
@@ -513,7 +547,7 @@ function boot() {
   $('combat').classList.add('hidden');
   view.showMonsters([]);
   if (s.where === 'dungeon' && s.party.some(alive)) {
-    mode = 'explore'; view.place(s.x, s.y, s.dir); explore();
+    mode = 'explore'; view.place(s.x, s.y, s.dir); explore(); updateAmbience();
     $('town').classList.add('hidden');
     renderParty(); renderHud();
   } else {
@@ -523,6 +557,7 @@ function boot() {
   }
 }
 
+initAudio();
 if (!load()) { s = newGame(); syncSets(); }
 log('Benvenuti a Morvane. Premete H per i comandi.', 'gold');
 boot();
