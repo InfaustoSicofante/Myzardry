@@ -1,0 +1,510 @@
+// Abissi di Morvane – prototipo v0.1
+import { CLASSES, Character, FLOOR1, MONSTERS, RANDOM_TABLE, SPELLS, START, makeParty, xpForLevel } from './data';
+import { DIRS, DungeonView } from './renderer';
+import { Action, Combat } from './combat';
+import { alive, canAct, chance, frontRow, levelUp, rand, roll } from './rules';
+
+const SAVE_KEY = 'morvane-save-v1';
+const MAP = FLOOR1;
+const H = MAP.length, W = MAP[0].length;
+const $ = (id: string) => document.getElementById(id)!;
+const DIR_NAMES = ['Nord', 'Est', 'Sud', 'Ovest'];
+
+interface Save {
+  party: Character[]; gold: number; where: 'town' | 'dungeon';
+  x: number; y: number; dir: number;
+  opened: string[]; chests: string[]; traps: string[]; explored: string[];
+  bossDead: boolean; known: string[]; fast: boolean;
+}
+
+// ---- Stato ---------------------------------------------------------------
+let s: Save = newGame();
+let mode: 'town' | 'explore' | 'combat' | 'automap' | 'gameover' = 'town';
+let busy = false;
+let stepsSinceFight = 0;
+const sets = { opened: new Set<string>(), chests: new Set<string>(), traps: new Set<string>(), explored: new Set<string>(), known: new Set<string>() };
+
+function newGame(): Save {
+  return {
+    party: makeParty(), gold: 120, where: 'town', x: START.x, y: START.y, dir: START.dir,
+    opened: [], chests: [], traps: [], explored: [], bossDead: false, known: [], fast: false,
+  };
+}
+function syncSets() {
+  sets.opened = new Set(s.opened); sets.chests = new Set(s.chests); sets.traps = new Set(s.traps);
+  sets.explored = new Set(s.explored); sets.known = new Set(s.known);
+}
+function save(silent = false) {
+  s.opened = [...sets.opened]; s.chests = [...sets.chests]; s.traps = [...sets.traps];
+  s.explored = [...sets.explored]; s.known = [...sets.known];
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch { if (!silent) log('Salvataggio non disponibile in questo browser.', 'bad'); return; }
+  if (!silent) log('Partita salvata.', 'gold');
+}
+function load(): boolean {
+  let raw: string | null = null;
+  try { raw = localStorage.getItem(SAVE_KEY); } catch { return false; }
+  if (!raw) return false;
+  try { s = { ...newGame(), ...JSON.parse(raw) }; syncSets(); return true; } catch { return false; }
+}
+
+// ---- Vista ---------------------------------------------------------------
+const view = new DungeonView($('view'), MAP);
+
+function log(text: string, cls = '') {
+  const el = $('log');
+  const p = document.createElement('div');
+  p.textContent = text; if (cls) p.className = cls;
+  el.appendChild(p);
+  while (el.children.length > 120) el.removeChild(el.firstChild!);
+  el.scrollTop = el.scrollHeight;
+}
+const wait = (ms: number) => new Promise<void>(r => setTimeout(r, s.fast ? ms * 0.35 : ms));
+
+function renderParty(active = -1) {
+  const front = frontRow(s.party);
+  const el = $('party');
+  el.innerHTML = `<div class="rowlabel"><span>Prima fila · seconda fila</span><span>Oro: ${s.gold}</span></div>`;
+  s.party.forEach((c, i) => {
+    const st = c.status === 'dead' ? '<span style="color:var(--bad)">MORTO</span>' : c.status === 'sleep' ? '<span style="color:var(--magic)">DORME</span>' : '';
+    const d = document.createElement('div');
+    d.className = `char${front.includes(i) ? ' front' : ''}${c.status === 'dead' ? ' dead' : ''}${i === active ? ' active' : ''}`;
+    d.innerHTML = `<div class="st">${st}</div><div class="name">${c.name}</div>
+      <div class="cls">${c.race} ${CLASSES[c.cls].name} · Liv ${c.level}</div>
+      <div class="bar"><div style="width:${(100 * c.hp) / c.maxHp}%"></div></div>
+      ${c.maxCharges ? `<div class="bar mp"><div style="width:${(100 * c.charges) / c.maxCharges}%"></div></div>` : ''}
+      <div class="nums"><span>PV ${c.hp}/${c.maxHp}</span><span>${c.maxCharges ? `Cariche ${c.charges}/${c.maxCharges}` : ''}</span></div>`;
+    el.appendChild(d);
+  });
+}
+
+function renderHud() {
+  $('compass').innerHTML = `Piano 1 · <b>${DIR_NAMES[s.dir]}</b> · ${s.x},${s.y}`;
+  const here = MAP[s.y][s.x];
+  $('hint').textContent = mode === 'explore' && here === '<' ? 'Scale verso Morvane – premi Invio per risalire' : '';
+  drawMap($('minimap') as HTMLCanvasElement, 16, true);
+  view.setState(sets.opened, sets.chests, sets.traps, !s.bossDead);
+}
+
+function drawMap(cv: HTMLCanvasElement, cell: number, local: boolean) {
+  const g = cv.getContext('2d')!;
+  g.clearRect(0, 0, cv.width, cv.height);
+  const span = Math.floor(cv.width / cell);
+  const ox = local ? s.x - Math.floor(span / 2) : 0, oy = local ? s.y - Math.floor(span / 2) : 0;
+  const solid = (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H || MAP[y][x] === '#';
+  for (let y = oy; y < oy + span; y++) for (let x = ox; x < ox + span; x++) {
+    if (x < 0 || y < 0 || x >= W || y >= H) continue;
+    const k = `${x},${y}`;
+    if (!sets.explored.has(k) || MAP[y][x] === '#') continue;
+    const px = (x - ox) * cell, py = (y - oy) * cell;
+    const ch = MAP[y][x];
+    g.fillStyle = '#3a3226'; g.fillRect(px, py, cell, cell);
+    g.fillStyle = '#d8b45a';
+    if (ch === '<') { g.font = `${cell * 0.8}px Georgia`; g.fillText('↑', px + cell * 0.25, py + cell * 0.8); }
+    if (ch === 'C' && !sets.chests.has(k)) { g.fillStyle = '#c99a3a'; g.fillRect(px + cell * 0.3, py + cell * 0.35, cell * 0.4, cell * 0.3); }
+    if (ch === 'T' && sets.traps.has(k)) { g.fillStyle = '#c0392b'; g.fillRect(px + cell * 0.3, py + cell * 0.3, cell * 0.4, cell * 0.4); }
+    if (ch === 'B' && !s.bossDead) { g.fillStyle = '#7dff6a'; g.beginPath(); g.arc(px + cell / 2, py + cell / 2, cell * 0.25, 0, 7); g.fill(); }
+    g.strokeStyle = '#c8b48a'; g.lineWidth = Math.max(1.5, cell / 10);
+    g.beginPath();
+    if (solid(x, y - 1)) { g.moveTo(px, py); g.lineTo(px + cell, py); }
+    if (solid(x + 1, y)) { g.moveTo(px + cell, py); g.lineTo(px + cell, py + cell); }
+    if (solid(x, y + 1)) { g.moveTo(px, py + cell); g.lineTo(px + cell, py + cell); }
+    if (solid(x - 1, y)) { g.moveTo(px, py); g.lineTo(px, py + cell); }
+    g.stroke();
+    if (ch === 'D') {
+      g.fillStyle = sets.opened.has(k) ? '#5a4128' : '#a0703a';
+      const ns = solid(x - 1, y) && solid(x + 1, y);
+      if (ns) g.fillRect(px + 1, py + cell * 0.42, cell - 2, cell * 0.16); else g.fillRect(px + cell * 0.42, py + 1, cell * 0.16, cell - 2);
+    }
+  }
+  // freccia del party
+  const px = (s.x - ox) * cell + cell / 2, py = (s.y - oy) * cell + cell / 2;
+  g.save(); g.translate(px, py); g.rotate((s.dir * Math.PI) / 2);
+  g.fillStyle = '#ff5a3a'; g.beginPath();
+  g.moveTo(0, -cell * 0.38); g.lineTo(cell * 0.3, cell * 0.3); g.lineTo(-cell * 0.3, cell * 0.3); g.closePath(); g.fill();
+  g.restore();
+}
+
+function explore() {
+  // segna come esplorate la cella attuale e quelle visibili in linea retta
+  sets.explored.add(`${s.x},${s.y}`);
+  for (const d of DIRS) {
+    let x = s.x, y = s.y;
+    for (let i = 0; i < 3; i++) {
+      x += d.x; y += d.y;
+      if (x < 0 || y < 0 || x >= W || y >= H || MAP[y][x] === '#') break;
+      sets.explored.add(`${x},${y}`);
+      if (MAP[y][x] === 'D' && !sets.opened.has(`${x},${y}`)) break;
+    }
+  }
+}
+
+// ---- Movimento -----------------------------------------------------------
+async function step(rel: number, turn = 0) {
+  if (busy) return;
+  if (turn) {
+    busy = true;
+    s.dir = (s.dir + turn + 4) % 4;
+    await view.moveTo(s.x, s.y, s.dir, 0.14);
+    busy = false; renderHud(); return;
+  }
+  const d = DIRS[(s.dir + rel) % 4];
+  const nx = s.x + d.x, ny = s.y + d.y;
+  const ch = MAP[ny]?.[nx] ?? '#';
+  if (ch === '#') { view.bump(); return; }
+  busy = true;
+  const k = `${nx},${ny}`;
+  if (ch === 'D' && !sets.opened.has(k)) { sets.opened.add(k); log('La porta cigola e si apre.', 'dim'); view.setState(sets.opened, sets.chests, sets.traps, !s.bossDead); }
+  s.x = nx; s.y = ny;
+  await view.moveTo(s.x, s.y, s.dir);
+  explore();
+  renderHud();
+  busy = false;
+  await cellEvent(ch, k);
+}
+
+async function cellEvent(ch: string, k: string) {
+  stepsSinceFight++;
+  if (ch === 'T' && !sets.traps.has(k)) {
+    sets.traps.add(k);
+    const thief = s.party.find(c => c.cls === 'ladro' && canAct(c));
+    if (thief && chance(45 + (thief.stats.des - 10) * 5)) log(`${thief.name} nota una piastra a pressione e la evita.`, 'good');
+    else {
+      log('Scatta una trappola: spuntoni dal pavimento!', 'bad'); view.hit();
+      const victims = s.party.filter(alive).sort(() => Math.random() - 0.5).slice(0, 2);
+      for (const v of victims) {
+        const dmg = roll([1, 6, 0]); v.hp = Math.max(0, v.hp - dmg);
+        if (v.hp === 0) { v.status = 'dead'; log(`${v.name} cade a terra!`, 'bad'); } else log(`${v.name} subisce ${dmg} ${dmg === 1 ? "danno" : "danni"}.`, 'bad');
+      }
+      checkWipe();
+    }
+    renderParty(); renderHud(); return;
+  }
+  if (ch === 'C' && !sets.chests.has(k)) {
+    sets.chests.add(k);
+    if (k === '14,1') {
+      const gold = 60 + roll([2, 10, 0]); s.gold += gold;
+      log(`Nello scrigno: ${gold} monete d'oro e un vecchio sigillo minerario.`, 'gold');
+    } else {
+      const w = s.party.find(c => c.name === 'Ilsa') ?? s.party[0];
+      w.weapon = { name: 'Lama del Pozzo', dmg: [1, 8, 2] };
+      log(`Nello scrigno: la Lama del Pozzo (1d8+2). ${w.name} la impugna.`, 'gold');
+    }
+    renderParty(); renderHud(); return;
+  }
+  if (ch === 'B' && !s.bossDead) {
+    log("Il colosso di ottone si volta. L'astrolabio sul suo petto si accende di verde.", 'bad');
+    await wait(500);
+    startCombat(['custode']);
+    return;
+  }
+  if (ch === '.' && stepsSinceFight > 4 && chance(9)) {
+    const ids = [RANDOM_TABLE[rand(RANDOM_TABLE.length)]];
+    if (chance(35)) ids.push(RANDOM_TABLE[rand(RANDOM_TABLE.length)]);
+    startCombat([...new Set(ids)]);
+  }
+}
+
+// ---- Combattimento -------------------------------------------------------
+let combat: Combat | null = null;
+let actions: (Action | null)[] = [];
+let chooser = -1;
+let sub: { kind: 'main' } | { kind: 'group' } | { kind: 'spells' } | { kind: 'target'; spell: string } = { kind: 'main' };
+
+function startCombat(ids: string[]) {
+  stepsSinceFight = 0;
+  mode = 'combat';
+  combat = new Combat(s.party, ids, sets.known, {
+    log, wait,
+    update: () => { renderParty(); renderEnemies(); view.showMonsters(combat!.groups.map(g => ({ id: g.def.id, alive: combat!.aliveIn(g) }))); },
+    flashMonster: i => view.flashMonster(combat!.liveGroups().findIndex(e => e.i === i)),
+    partyHit: () => view.hit(),
+  });
+  const names = combat.liveGroups().map(e => combat!.groupName(e.g)).join(' e ');
+  log(`Incontro! Davanti a voi: ${names}.`, 'bad');
+  $('combat').classList.remove('hidden');
+  view.showMonsters(combat.groups.map(g => ({ id: g.def.id, alive: combat!.aliveIn(g) })));
+  beginRound();
+}
+
+function beginRound() {
+  actions = s.party.map(() => null);
+  chooser = nextChooser(-1);
+  sub = { kind: 'main' };
+  renderEnemies(); renderMenu(); renderParty(chooser);
+}
+function nextChooser(from: number) {
+  for (let i = from + 1; i < s.party.length; i++) if (canAct(s.party[i])) return i;
+  return -1;
+}
+function prevChooser(from: number) {
+  for (let i = from - 1; i >= 0; i--) if (canAct(s.party[i])) return i;
+  return -1;
+}
+
+function renderEnemies() {
+  if (!combat) return;
+  $('enemies').innerHTML = `<div style="color:var(--dim);font-size:12px">Round ${combat.round}</div>` +
+    combat.liveGroups().map(({ g }, n) => {
+      const asleep = g.mons.filter(m => m.hp > 0 && m.asleep).length;
+      return `<div class="grp">${n + 1}. ${combat!.groupName(g)} ${asleep ? `<span class="sleep">(${asleep} dorm${asleep > 1 ? 'ono' : 'e'})</span>` : ''}</div>`;
+    }).join('');
+}
+
+type Btn = { key: string; label: string; disabled?: boolean; fn: () => void };
+let buttons: Btn[] = [];
+
+function renderMenu() {
+  if (!combat || chooser < 0) { $('menu').innerHTML = ''; return; }
+  const c = s.party[chooser];
+  const groups = combat.liveGroups();
+  const front = frontRow(s.party).includes(chooser);
+  buttons = [];
+  let title = `Azione per ${c.name}`;
+  if (sub.kind === 'main') {
+    const pct = groups.length ? combat.hitPctVs(c, groups[0].i) : 0;
+    buttons.push({ key: '1', label: front ? `Attacca (${pct}% di colpire)` : 'Attacca (solo prima fila)', disabled: !front, fn: () => groups.length > 1 ? (sub = { kind: 'group' }, renderMenu()) : choose({ kind: 'attack', group: groups[0].i }) });
+    buttons.push({ key: '2', label: 'Para (dimezza i danni)', fn: () => choose({ kind: 'parry' }) });
+    const spells = CLASSES[c.cls].spells;
+    buttons.push({ key: '3', label: spells.length ? `Magia (${c.charges} cariche)` : 'Magia', disabled: !spells.length || c.charges <= 0, fn: () => { sub = { kind: 'spells' }; renderMenu(); } });
+    if (chooser === nextChooser(-1)) {
+      buttons.push({ key: '4', label: 'Fuggi', fn: () => flee() });
+      if (combat.lastActions) buttons.push({ key: 'R', label: 'Ripeti round precedente', fn: () => repeat() });
+    }
+  } else if (sub.kind === 'group') {
+    title = `${c.name} attacca…`;
+    groups.forEach((e, n) => buttons.push({ key: String(n + 1), label: `${combat!.groupName(e.g)} (${combat!.hitPctVs(c, e.i)}%)`, fn: () => choose({ kind: 'attack', group: e.i }) }));
+  } else if (sub.kind === 'spells') {
+    title = `${c.name} – magie`;
+    CLASSES[c.cls].spells.forEach((id, n) => {
+      const sp = SPELLS[id];
+      buttons.push({ key: String(n + 1), label: `${sp.name} – ${sp.desc}`, fn: () => pickSpell(id) });
+    });
+  } else if (sub.kind === 'target') {
+    const sp = SPELLS[sub.spell];
+    const spell = sub.spell;
+    title = `${sp.name}: bersaglio`;
+    if (sp.target === 'ally') s.party.forEach((a, n) => buttons.push({ key: String(n + 1), label: `${a.name} (${a.hp}/${a.maxHp})`, disabled: !alive(a), fn: () => choose({ kind: 'spell', spell, target: n }) }));
+    else groups.forEach((e, n) => buttons.push({ key: String(n + 1), label: combat!.groupName(e.g), fn: () => choose({ kind: 'spell', spell, target: e.i }) }));
+  }
+  const m = $('menu');
+  m.innerHTML = `<h3>${title}</h3>`;
+  for (const b of buttons) {
+    const el = document.createElement('button');
+    el.innerHTML = `<kbd>${b.key}</kbd>${b.label}`;
+    el.disabled = !!b.disabled;
+    el.onclick = () => !busy && b.fn();
+    m.appendChild(el);
+  }
+  m.insertAdjacentHTML('beforeend', `<div class="small">Esc: indietro · V: velocità ${s.fast ? 'veloce' : 'normale'}</div>`);
+}
+
+function pickSpell(id: string) {
+  const sp = SPELLS[id];
+  const groups = combat!.liveGroups();
+  if (sp.target === 'party') return choose({ kind: 'spell', spell: id, target: 0 });
+  if ((sp.target === 'enemy' || sp.target === 'group') && groups.length === 1) return choose({ kind: 'spell', spell: id, target: groups[0].i });
+  sub = { kind: 'target', spell: id }; renderMenu();
+}
+
+function choose(a: Action) {
+  actions[chooser] = a;
+  chooser = nextChooser(chooser);
+  sub = { kind: 'main' };
+  if (chooser < 0) runRound(); else { renderMenu(); renderParty(chooser); }
+}
+
+function back() {
+  if (sub.kind !== 'main') { sub = sub.kind === 'target' ? { kind: 'spells' } : { kind: 'main' }; renderMenu(); return; }
+  const p = prevChooser(chooser);
+  if (p >= 0) { chooser = p; actions[p] = null; renderMenu(); renderParty(chooser); }
+}
+
+function repeat() {
+  const last = combat!.lastActions!;
+  s.party.forEach((c, i) => {
+    let a = last[i];
+    if (!canAct(c)) { actions[i] = null; return; }
+    if (!a || (a.kind === 'spell' && c.charges <= 0) || (a.kind === 'attack' && !frontRow(s.party).includes(i))) a = { kind: 'parry' };
+    actions[i] = a;
+  });
+  chooser = -1;
+  runRound();
+}
+
+async function runRound() {
+  busy = true; $('menu').innerHTML = ''; renderParty();
+  const res = await combat!.resolve(actions);
+  busy = false;
+  afterRound(res);
+}
+async function flee() {
+  busy = true; $('menu').innerHTML = '';
+  const res = await combat!.tryFlee();
+  busy = false;
+  if (res === 'fled') endCombat(false); else afterRound(res);
+}
+
+function afterRound(res: 'win' | 'lose' | 'continue') {
+  if (res === 'continue') { beginRound(); return; }
+  if (res === 'lose') { endCombat(false); gameOver(); return; }
+  const { xp, gold } = combat!.rewards();
+  const living = s.party.filter(alive);
+  const each = Math.floor(xp / living.length);
+  living.forEach(c => (c.xp += each));
+  s.gold += gold;
+  for (const g of combat!.groups) {
+    if (!sets.known.has(g.def.id)) { sets.known.add(g.def.id); log(`Ora sapete cosa erano: ${g.def.plural}.`, 'magic'); }
+  }
+  log(`Vittoria! ${each} punti esperienza a testa e ${gold} monete d'oro.`, 'gold');
+  if (living.some(c => c.xp >= xpForLevel(c.level + 1))) log('Qualcuno è pronto a salire di livello: riposate alla locanda.', 'gold');
+  if (combat!.groups.some(g => g.def.ability === 'boss')) {
+    s.bossDead = true;
+    log("Il Custode crolla. Sotto di lui, una scala scende verso il secondo piano... (prossima versione)", 'gold');
+  }
+  endCombat(true);
+}
+
+function endCombat(_won: boolean) {
+  combat = null; mode = 'explore';
+  for (const c of s.party) if (c.status === 'sleep') c.status = 'ok';
+  $('combat').classList.add('hidden');
+  view.showMonsters([]);
+  renderParty(); renderHud();
+}
+
+function checkWipe() {
+  if (!s.party.some(alive)) gameOver();
+}
+
+// ---- Citta ---------------------------------------------------------------
+let townMsg = '';
+function enterTown() {
+  mode = 'town'; s.where = 'town';
+  for (const c of s.party) if (c.status === 'sleep') c.status = 'ok';
+  save(true);
+  renderTown();
+}
+function renderTown() {
+  const t = $('town');
+  t.classList.remove('hidden');
+  const rows = s.party.map(c => `<tr><td>${c.name}</td><td>${c.race} ${CLASSES[c.cls].name}</td><td>${c.level}</td>
+    <td>${c.status === 'dead' ? '<span style="color:var(--bad)">morto</span>' : `${c.hp}/${c.maxHp}`}</td>
+    <td>${Math.max(0, xpForLevel(c.level + 1) - c.xp)}</td></tr>`).join('');
+  const dead = s.party.filter(c => c.status === 'dead');
+  const temple = dead.reduce((a, c) => a + 40 * c.level, 0);
+  t.innerHTML = `<div class="box">
+    <h1>ABISSI DI MORVANE</h1>
+    <div class="sub">La città mineraria di Morvane. Sotto i vostri piedi, l'osservatorio sepolto.</div>
+    <div class="card"><table><tr><th>Nome</th><th>Razza e classe</th><th>Liv</th><th>PV</th><th>EXP al prossimo</th></tr>${rows}</table>
+      <div class="msg">${townMsg}</div></div>
+    <div class="card">
+      <div class="goldline">Oro del party: ${s.gold}</div>
+      <button data-k="1"><kbd>1</kbd>Locanda: riposa e sali di livello</button>
+      <button data-k="2" ${dead.length ? '' : 'disabled'}><kbd>2</kbd>Tempio: resuscita i caduti${dead.length ? ` (${temple} oro)` : ''}</button>
+      <button data-k="3" ${s.party.some(alive) ? '' : 'disabled'}><kbd>3</kbd>Scendi negli Abissi</button>
+      <button data-k="4"><kbd>4</kbd>Nuova partita</button>
+      <div style="color:var(--dim);font-size:12px;margin-top:8px">Salvataggio automatico in città.</div>
+    </div></div>`;
+  t.querySelectorAll('button').forEach(b => (b.onclick = () => townAction((b as HTMLElement).dataset.k!)));
+}
+function townAction(k: string) {
+  if (k === '1') {
+    const lines: string[] = [];
+    for (const c of s.party) if (alive(c)) { c.hp = c.maxHp; c.charges = c.maxCharges; lines.push(...levelUp(c)); c.hp = c.maxHp; c.charges = c.maxCharges; }
+    townMsg = 'Il party riposa alla Lanterna Spenta. PV e cariche ripristinati.' + (lines.length ? '\n' + lines.join('\n') : '');
+    save(true);
+  } else if (k === '2') {
+    const lines: string[] = [];
+    for (const c of s.party.filter(x => x.status === 'dead')) {
+      const cost = 40 * c.level;
+      if (s.gold < cost) { lines.push(`Non c'è abbastanza oro per ${c.name} (${cost}).`); continue; }
+      s.gold -= cost;
+      if (chance(90)) { c.status = 'ok'; c.hp = 1; lines.push(`${c.name} torna a respirare.`); }
+      else lines.push(`Il rito per ${c.name} fallisce. Si può riprovare.`);
+    }
+    townMsg = lines.join('\n'); save(true);
+  } else if (k === '3') {
+    if (!s.party.some(alive)) return;
+    $('town').classList.add('hidden');
+    townMsg = '';
+    s.where = 'dungeon'; s.x = START.x; s.y = START.y; s.dir = START.dir;
+    mode = 'explore'; stepsSinceFight = 0;
+    view.place(s.x, s.y, s.dir); explore();
+    log('Scendete la scala di legno. L\'aria sa di ferro e muschio.', 'dim');
+    renderParty(); renderHud();
+    return;
+  } else if (k === '4') {
+    if (!confirmNew) { confirmNew = true; townMsg = 'Premi di nuovo "Nuova partita" per cancellare il salvataggio.'; renderTown(); return; }
+    s = newGame(); syncSets(); townMsg = 'Nuova partita iniziata.'; save(true);
+  }
+  confirmNew = false;
+  renderTown();
+}
+let confirmNew = false;
+
+function gameOver() {
+  mode = 'gameover';
+  const g = $('gameover');
+  g.classList.remove('hidden');
+  g.innerHTML = `<div class="panel" style="width:420px"><h2>Il party è perito negli Abissi</h2>
+    <p style="color:var(--text)">Le torce si spengono una dopo l'altra.</p>
+    <button id="go-load"><kbd>1</kbd>Carica l'ultimo salvataggio</button>
+    <button id="go-new"><kbd>2</kbd>Nuova partita</button></div>`;
+  $('go-load').onclick = () => { g.classList.add('hidden'); if (!load()) s = newGame(); syncSets(); boot(); };
+  $('go-new').onclick = () => { g.classList.add('hidden'); s = newGame(); syncSets(); save(true); boot(); };
+}
+
+// ---- Input ---------------------------------------------------------------
+const HELP = `<b style="color:var(--gold)">Comandi</b><br>
+<kbd>W</kbd>/<kbd>↑</kbd> avanti · <kbd>S</kbd>/<kbd>↓</kbd> indietro<br>
+<kbd>A</kbd> <kbd>D</kbd> passo laterale · <kbd>Q</kbd> <kbd>E</kbd> / <kbd>←</kbd> <kbd>→</kbd> ruota<br>
+<kbd>M</kbd> mappa · <kbd>P</kbd> salva · <kbd>Invio</kbd> usa le scale<br>
+<kbd>1-4</kbd> azioni in combattimento · <kbd>R</kbd> ripeti round<br>
+<kbd>V</kbd> velocità combattimento · <kbd>H</kbd> mostra/nascondi aiuto`;
+
+window.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'h') { $('help').classList.toggle('hidden'); return; }
+  if (k === 'v') { s.fast = !s.fast; log(`Velocità combattimento: ${s.fast ? 'veloce' : 'normale'}.`, 'dim'); if (mode === 'combat') renderMenu(); return; }
+  if (mode === 'town') { if ('1234'.includes(k)) townAction(k); return; }
+  if (mode === 'gameover') { if (k === '1') $('go-load').click(); if (k === '2') $('go-new').click(); return; }
+  if (mode === 'automap') { if (k === 'm' || k === 'escape') { mode = 'explore'; $('automap').classList.add('hidden'); } return; }
+  if (mode === 'combat') {
+    if (busy) return;
+    if (k === 'escape' || k === 'backspace') { back(); return; }
+    const b = buttons.find(b => b.key.toLowerCase() === k && !b.disabled);
+    if (b) b.fn();
+    return;
+  }
+  if (mode !== 'explore') return;
+  const moves: Record<string, [number, number]> = {
+    w: [0, 0], arrowup: [0, 0], s: [2, 0], arrowdown: [2, 0], a: [3, 0], d: [1, 0],
+    q: [0, -1], arrowleft: [0, -1], e: [0, 1], arrowright: [0, 1],
+  };
+  if (moves[k]) { e.preventDefault(); const [rel, turn] = moves[k]; step(rel, turn); return; }
+  if (k === 'm') { mode = 'automap'; $('automap').classList.remove('hidden'); drawMap($('automap').querySelector('canvas')!, 32, false); return; }
+  if (k === 'p') { s.where = 'dungeon'; save(); return; }
+  if (k === 'enter' && MAP[s.y][s.x] === '<') { log('Risalite verso la luce del giorno.', 'dim'); enterTown(); }
+});
+
+// ---- Avvio ---------------------------------------------------------------
+function boot() {
+  $('help').innerHTML = HELP;
+  $('combat').classList.add('hidden');
+  view.showMonsters([]);
+  if (s.where === 'dungeon' && s.party.some(alive)) {
+    mode = 'explore'; view.place(s.x, s.y, s.dir); explore();
+    $('town').classList.add('hidden');
+    renderParty(); renderHud();
+  } else {
+    view.place(START.x, START.y, START.dir);
+    renderParty(); renderHud();
+    enterTown();
+  }
+}
+
+if (!load()) { s = newGame(); syncSets(); }
+log('Benvenuti a Morvane. Premete H per i comandi.', 'gold');
+boot();
+// esposto per i test automatici
+(window as unknown as { __game: unknown }).__game = { get s() { return s; }, get mode() { return mode; }, MONSTERS, startCombat };

@@ -1,0 +1,216 @@
+// Vista 3D in prima persona del dungeon a griglia.
+import * as THREE from 'three';
+import * as T from './textures';
+
+export const CELL = 2;
+const WALL_H = 2.2;
+const EYE = 1.0;
+export const DIRS = [
+  { x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 },
+];
+
+export class DungeonView {
+  renderer: THREE.WebGLRenderer;
+  scene = new THREE.Scene();
+  camera: THREE.PerspectiveCamera;
+  torch: THREE.PointLight;
+  private doors = new Map<string, THREE.Object3D>();
+  private chests = new Map<string, THREE.Object3D>();
+  private traps = new Map<string, THREE.Mesh>();
+  private bossSprite?: THREE.Sprite;
+  private monsterSprites: THREE.Sprite[] = [];
+  private anim?: { from: THREE.Vector3; to: THREE.Vector3; yaw0: number; yaw1: number; t: number; dur: number; done: () => void };
+  private shake = 0;
+  private yaw = 0;
+  private clock = new THREE.Clock();
+
+  constructor(container: HTMLElement, private map: string[]) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    container.appendChild(this.renderer.domElement);
+    this.camera = new THREE.PerspectiveCamera(72, 1, 0.05, 60);
+    this.scene.background = new THREE.Color(0x050403);
+    this.scene.fog = new THREE.Fog(0x050403, 2, 13);
+    this.scene.add(new THREE.AmbientLight(0x5a5a70, 0.25));
+    this.torch = new THREE.PointLight(0xffa860, 6, 14, 1.4);
+    this.scene.add(this.torch);
+    this.build();
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+    this.renderer.setAnimationLoop(() => this.frame());
+  }
+
+  resize() {
+    const el = this.renderer.domElement.parentElement!;
+    const w = el.clientWidth, h = el.clientHeight;
+    this.renderer.setSize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  private build() {
+    const wallMat = new THREE.MeshLambertMaterial({ map: T.stoneWall() });
+    const floorMat = new THREE.MeshLambertMaterial({ map: T.floorTiles() });
+    const ceilMat = new THREE.MeshLambertMaterial({ map: T.ceilingRock() });
+    const doorMat = new THREE.MeshLambertMaterial({ map: T.doorWood() });
+    const trapMat = new THREE.MeshLambertMaterial({ map: T.trapTiles() });
+    const chestMat = new THREE.MeshLambertMaterial({ map: T.chestTexture() });
+    const wallGeo = new THREE.PlaneGeometry(CELL, WALL_H);
+    const flatGeo = new THREE.PlaneGeometry(CELL, CELL);
+    const H = this.map.length, W = this.map[0].length;
+    const solid = (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H || this.map[y][x] === '#';
+
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const ch = this.map[y][x];
+      if (ch === '#') continue;
+      const cx = x * CELL, cz = y * CELL;
+      const floor = new THREE.Mesh(flatGeo, floorMat);
+      floor.rotation.x = -Math.PI / 2; floor.position.set(cx, 0, cz);
+      this.scene.add(floor);
+      const ceil = new THREE.Mesh(flatGeo, ceilMat);
+      ceil.rotation.x = Math.PI / 2; ceil.position.set(cx, WALL_H, cz);
+      this.scene.add(ceil);
+      // muri solo sui lati che confinano con roccia
+      DIRS.forEach((d, i) => {
+        if (!solid(x + d.x, y + d.y)) return;
+        const m = new THREE.Mesh(wallGeo, wallMat);
+        m.position.set(cx + d.x * CELL / 2, WALL_H / 2, cz + d.y * CELL / 2);
+        m.rotation.y = -i * Math.PI / 2; // faccia verso l'interno della cella
+        this.scene.add(m);
+      });
+      const key = `${x},${y}`;
+      if (ch === 'D') {
+        const ns = solid(x - 1, y) && solid(x + 1, y); // corridoio nord-sud
+        const door = new THREE.Mesh(new THREE.BoxGeometry(CELL, WALL_H, 0.12), doorMat);
+        door.position.set(cx, WALL_H / 2, cz);
+        if (!ns) door.rotation.y = Math.PI / 2;
+        this.scene.add(door);
+        this.doors.set(key, door);
+      } else if (ch === 'T') {
+        const t = new THREE.Mesh(flatGeo, trapMat);
+        t.rotation.x = -Math.PI / 2; t.position.set(cx, 0.01, cz); t.visible = false;
+        this.scene.add(t); this.traps.set(key, t);
+      } else if (ch === 'C') {
+        const g = new THREE.Group();
+        const box = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 0.5), chestMat);
+        box.position.y = 0.25; g.add(box);
+        g.position.set(cx, 0, cz - 0.3);
+        this.scene.add(g); this.chests.set(key, g);
+      } else if (ch === '<') {
+        this.addLadder(cx, cz);
+      } else if (ch === 'B') {
+        const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.monsterTexture('custode'), color: 0xbbbbbb }));
+        s.scale.set(2.0, 2.0, 1); s.position.set(cx, 1.0, cz);
+        this.scene.add(s); this.bossSprite = s;
+      }
+    }
+  }
+
+  private addLadder(cx: number, cz: number) {
+    const wood = new THREE.MeshLambertMaterial({ color: 0x5a3c22 });
+    const g = new THREE.Group();
+    for (const s of [-0.3, 0.3]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, WALL_H, 0.06), wood);
+      post.position.set(s, WALL_H / 2, 0); g.add(post);
+    }
+    for (let i = 0; i < 7; i++) {
+      const rung = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.04, 0.04), wood);
+      rung.position.set(0, 0.2 + i * 0.3, 0); g.add(rung);
+    }
+    g.position.set(cx, 0, cz - 0.75);
+    this.scene.add(g);
+    // luce del giorno che filtra dall'alto
+    const day = new THREE.PointLight(0xcfe0ff, 4, 5, 1.2);
+    day.position.set(cx, WALL_H - 0.2, cz);
+    this.scene.add(day);
+  }
+
+  setState(opened: Set<string>, chests: Set<string>, traps: Set<string>, bossAlive: boolean) {
+    this.doors.forEach((d, k) => (d.visible = !opened.has(k)));
+    this.chests.forEach((c, k) => (c.visible = !chests.has(k)));
+    this.traps.forEach((t, k) => (t.visible = traps.has(k)));
+    if (this.bossSprite) this.bossSprite.visible = bossAlive;
+  }
+
+  place(x: number, y: number, dir: number) {
+    this.anim = undefined;
+    this.camera.position.set(x * CELL, EYE, y * CELL);
+    this.yaw = -dir * Math.PI / 2;
+  }
+
+  moveTo(x: number, y: number, dir: number, dur = 0.16): Promise<void> {
+    return new Promise(res => {
+      let yaw1 = -dir * Math.PI / 2;
+      while (yaw1 - this.yaw > Math.PI) yaw1 -= Math.PI * 2;
+      while (yaw1 - this.yaw < -Math.PI) yaw1 += Math.PI * 2;
+      this.anim = {
+        from: this.camera.position.clone(), to: new THREE.Vector3(x * CELL, EYE, y * CELL),
+        yaw0: this.yaw, yaw1, t: 0, dur, done: res,
+      };
+    });
+  }
+
+  bump() { this.shake = 0.12; }
+  hit() { this.shake = 0.3; }
+
+  showMonsters(groups: { id: string; alive: number }[]) {
+    this.monsterSprites.forEach(s => this.scene.remove(s));
+    this.monsterSprites = [];
+    const n = groups.length;
+    groups.forEach((g, i) => {
+      if (g.alive <= 0) return;
+      const boss = g.id === 'custode';
+      const mat = new THREE.SpriteMaterial({ map: T.monsterTexture(g.id), depthTest: false, transparent: true });
+      const s = new THREE.Sprite(mat);
+      const size = boss ? 1.1 : 0.46 + Math.min(g.alive, 4) * 0.03;
+      s.scale.set(size, size, 1);
+      s.renderOrder = 10;
+      s.userData = { slot: (i - (n - 1) / 2) * 0.62, base: boss ? 1.0 : 0.9, flash: 0 };
+      this.scene.add(s);
+      this.monsterSprites.push(s);
+    });
+    if (this.bossSprite && groups.some(g => g.id === 'custode')) this.bossSprite.visible = false;
+  }
+
+  flashMonster(i: number) {
+    const s = this.monsterSprites[i];
+    if (s) s.userData.flash = 0.25;
+  }
+
+  private frame() {
+    const dt = Math.min(this.clock.getDelta(), 0.05);
+    const time = this.clock.elapsedTime;
+    if (this.anim) {
+      const a = this.anim;
+      a.t += dt / a.dur;
+      const k = Math.min(a.t, 1), e = k * k * (3 - 2 * k);
+      this.camera.position.lerpVectors(a.from, a.to, e);
+      this.yaw = a.yaw0 + (a.yaw1 - a.yaw0) * e;
+      if (k >= 1) { this.anim = undefined; this.yaw = a.yaw1; a.done(); }
+    }
+    this.camera.rotation.set(0, this.yaw, 0);
+    const bob = this.anim ? Math.sin(this.anim.t * Math.PI) * 0.03 : 0;
+    this.camera.position.y = EYE + bob;
+    if (this.shake > 0) {
+      this.shake = Math.max(0, this.shake - dt);
+      this.camera.position.x += (Math.random() - 0.5) * this.shake * 0.15;
+      this.camera.position.y += (Math.random() - 0.5) * this.shake * 0.15;
+    }
+    // torcia tremolante, leggermente davanti agli occhi
+    const fwd = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    this.torch.position.copy(this.camera.position).addScaledVector(fwd, 0.3);
+    this.torch.position.y += 0.15;
+    this.torch.intensity = 6 + Math.sin(time * 13) * 0.5 + Math.sin(time * 7.3) * 0.7;
+    // mostri in combattimento davanti al party
+    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    this.monsterSprites.forEach((s, i) => {
+      const u = s.userData;
+      s.position.copy(this.camera.position).addScaledVector(fwd, 0.85).addScaledVector(right, u.slot * 0.85);
+      s.position.y = u.base + Math.sin(time * 2 + i) * 0.015;
+      if (u.flash > 0) { u.flash -= dt; (s.material as THREE.SpriteMaterial).color.setRGB(1, 0.3, 0.3); }
+      else (s.material as THREE.SpriteMaterial).color.setRGB(1, 1, 1);
+    });
+    if (this.bossSprite?.visible) this.bossSprite.position.y = 1.0 + Math.sin(time * 1.5) * 0.04;
+    this.renderer.render(this.scene, this.camera);
+  }
+}

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Abissi di Morvane</title>
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <div id="app">
+    <div id="viewwrap">
+      <div id="view"></div>
+      <div id="compass"></div>
+      <canvas id="minimap" width="176" height="176"></canvas>
+      <div id="hint"></div>
+      <div id="combat" class="hidden">
+        <div id="enemies"></div>
+        <div id="menu"></div>
+      </div>
+      <div id="automap" class="hidden"><div class="panel"><h2>Mappa – Piano 1</h2><canvas width="512" height="512"></canvas><p>M o Esc per chiudere</p></div></div>
+    </div>
+    <div id="bottom">
+      <div id="party"></div>
+      <div id="log"></div>
+    </div>
+    <div id="town" class="screen hidden"></div>
+    <div id="gameover" class="screen hidden"></div>
+    <div id="help"></div>
+  </div>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>
