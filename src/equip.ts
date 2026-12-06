@@ -1,0 +1,172 @@
+// Schermate di equipaggiamento/abilita' e bottega.
+import { ABILITIES, Character, ITEMS, SLOTS, SLOT_NAMES, SYNERGIES, Slot } from './data';
+import { available, charAtk, charDef, maxCharges, maxHp, synergies, toggleTrait, vigor, vigorUsed, weapon } from './rules';
+import { sfx } from './audio';
+
+interface PartyState { party: Character[]; inv: string[]; gold: number }
+
+const $ = (id: string) => document.getElementById(id)!;
+let keyHandler: ((e: KeyboardEvent) => void) | null = null;
+
+function overlay() {
+  let el = document.getElementById('equip');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'equip';
+    el.className = 'screen hidden';
+    document.getElementById('app')!.appendChild(el);
+  }
+  return el;
+}
+
+function close(onClose: () => void) {
+  overlay().classList.add('hidden');
+  if (keyHandler) window.removeEventListener('keydown', keyHandler, true);
+  keyHandler = null;
+  onClose();
+}
+
+function listen(onClose: () => void, extra?: (k: string) => void) {
+  if (keyHandler) window.removeEventListener('keydown', keyHandler, true);
+  keyHandler = (e: KeyboardEvent) => {
+    const k = e.key.toLowerCase();
+    if (k === 'escape' || k === 'i') { e.stopPropagation(); e.preventDefault(); sfx('menu', 0.6); close(onClose); return; }
+    if (k === 'h' || k === 'n') return; // aiuto e audio restano attivi
+    e.stopPropagation();
+    extra?.(k);
+  };
+  window.addEventListener('keydown', keyHandler, true);
+}
+
+const dice = (d: [number, number, number]) => `${d[0]}d${d[1]}${d[2] ? `+${d[2]}` : ''}`;
+function itemLine(id: string) {
+  const it = ITEMS[id];
+  const bits: string[] = [];
+  if (it.dmg) bits.push(`${dice(it.dmg)}${it.ranged ? ', a distanza' : ''}`);
+  if (it.def) bits.push(`Dif +${it.def}`);
+  if (it.atk) bits.push(`Att +${it.atk}`);
+  return `${it.name}${bits.length ? ` <span class="dim">(${bits.join(', ')})</span>` : ''}`;
+}
+const teaches = (id: string) => ITEMS[id].abilities.map(a => ABILITIES[a].name).join(', ') || '—';
+
+// ---- Equipaggiamento -----------------------------------------------------------
+export function openEquip(st: PartyState, onClose: () => void) {
+  let who = 0;
+  let picking: Slot | null = null;
+  const el = overlay();
+  el.classList.remove('hidden');
+
+  const render = () => {
+    const c = st.party[who];
+    const av = available(c);
+    // abilita' mostrate: quelle disponibili piu' quelle in corso di apprendimento
+    const shown = [...new Set([...av, ...Object.keys(c.pr)])];
+    const syn = synergies(c);
+    const tabs = st.party.map((p, i) => `<button class="tab${i === who ? ' on' : ''}" data-who="${i}"><kbd>${i + 1}</kbd>${p.name}</button>`).join('');
+    const slots = SLOTS.map(sl => {
+      const id = c.equip[sl];
+      const pick = picking === sl ? `<div class="pick">
+          ${st.inv.map((x, n) => ({ x, n })).filter(e => ITEMS[e.x].slot === sl).map(e => `<button data-take="${e.n}">${itemLine(e.x)}<div class="dim small">insegna: ${teaches(e.x)}</div></button>`).join('') || '<div class="dim small">Nessun oggetto adatto nello zaino.</div>'}
+          ${id ? '<button data-take="-1">Togli (metti nello zaino)</button>' : ''}
+        </div>` : '';
+      return `<div class="slot"><button data-slot="${sl}"><span class="dim">${SLOT_NAMES[sl]}:</span> ${id ? itemLine(id) : '<span class="dim">niente</span>'}</button>${pick}</div>`;
+    }).join('');
+    const w = weapon(c);
+    const abil = shown.map(a => {
+      const d = ABILITIES[a];
+      const learned = c.mastered.includes(a);
+      const usable = av.includes(a);
+      const prog = learned ? '<span class="good">imparata</span>'
+        : `<span class="prbar"><span style="width:${Math.min(100, (100 * (c.pr[a] ?? 0)) / d.pr)}%"></span></span> ${c.pr[a] ?? 0}/${d.pr} PR`;
+      const on = d.kind === 'tratto' && c.traits.includes(a) && usable;
+      const ctl = d.kind === 'tratto'
+        ? `<button class="tog${on ? ' on' : ''}" data-trait="${a}" ${usable ? '' : 'disabled'}>${on ? 'attivo' : 'spento'} · ${d.cost} Vig</button>`
+        : `<span class="dim small">arte · ${d.cost} carica</span>`;
+      return `<div class="ab${usable ? '' : ' off'}"><div><b>${d.name}</b> <span class="dim small">${d.desc}</span></div>
+        <div class="abrow">${prog}${ctl}</div>${usable ? '' : '<div class="dim small">Indossa di nuovo l\'oggetto per continuare a impararla.</div>'}</div>`;
+    }).join('') || '<div class="dim">Nessuna abilità.</div>';
+    const syns = Object.entries(SYNERGIES).map(([id, sy]) => `<div class="syn${syn.includes(id) ? ' on' : ''}"><b>${sy.name}</b>
+      <span class="small">${ABILITIES[sy.needs[0]].name} + ${ABILITIES[sy.needs[1]].name}</span><div class="small dim">${sy.desc}</div></div>`).join('');
+    el.innerHTML = `<div class="equipbox">
+      <div class="ehead"><h2>Equipaggiamento e abilità</h2><span class="gold">Oro: ${st.gold}</span><button id="eq-close"><kbd>Esc</kbd>Chiudi</button></div>
+      <div class="tabs">${tabs}</div>
+      <div class="ecols">
+        <div class="card">
+          <div class="sub2">${c.name} · ${c.race} Avventuriero · Liv ${c.level}</div>
+          ${slots}
+          <div class="statline">Attacco ${charAtk(c)} · Difesa ${charDef(c)} · Danno ${dice(w.dmg!)}${w.ranged ? ' (distanza)' : ''}<br>
+            PV ${c.hp}/${maxHp(c)} · Cariche ${c.charges}/${maxCharges(c)} · Vigore <b>${vigorUsed(c)}/${vigor(c)}</b></div>
+          <div class="sub2" style="margin-top:10px">Zaino del party</div>
+          <div class="small">${st.inv.map(x => `${ITEMS[x].name} <span class="dim">(${teaches(x)})</span>`).join('<br>') || '<span class="dim">vuoto</span>'}</div>
+        </div>
+        <div class="card"><div class="sub2">Abilità</div>${abil}
+          <div class="dim small" style="margin-top:6px">Gli oggetti insegnano abilità. Dopo ogni vittoria guadagnano Punti Risonanza (PR);
+          a pieno valore l'abilità è imparata per sempre e resta anche togliendo l'oggetto. I tratti vanno accesi e costano Vigore (3 + livello).</div></div>
+        <div class="card"><div class="sub2">Sinergie</div>${syns}</div>
+      </div></div>`;
+
+    el.querySelectorAll<HTMLElement>('[data-who]').forEach(b => (b.onclick = () => { who = +b.dataset.who!; picking = null; sfx('menu', 0.5); render(); }));
+    el.querySelectorAll<HTMLElement>('[data-slot]').forEach(b => (b.onclick = () => { const sl = b.dataset.slot as Slot; picking = picking === sl ? null : sl; render(); }));
+    el.querySelectorAll<HTMLElement>('[data-take]').forEach(b => (b.onclick = () => {
+      const n = +b.dataset.take!;
+      const sl = picking!;
+      const old = c.equip[sl];
+      if (n >= 0) { c.equip[sl] = st.inv[n]; st.inv.splice(n, 1); } else c.equip[sl] = null;
+      if (old) st.inv.push(old);
+      picking = null; sfx(sl === 'arma' ? 'swing' : 'chest', 0.7);
+      c.hp = Math.min(c.hp, maxHp(c));
+      render();
+    }));
+    el.querySelectorAll<HTMLElement>('[data-trait]').forEach(b => (b.onclick = () => {
+      if (!toggleTrait(c, b.dataset.trait!)) { b.textContent = 'Vigore insufficiente'; sfx('bump', 0.6); return; }
+      c.hp = Math.min(c.hp, maxHp(c));
+      sfx('menu', 0.6); render();
+    }));
+    $('eq-close').onclick = () => close(onClose);
+  };
+  listen(onClose, k => { if (k >= '1' && k <= '6') { who = +k - 1; picking = null; sfx('menu', 0.5); render(); } });
+  render();
+}
+
+// ---- Bottega -------------------------------------------------------------------
+export function openShop(st: PartyState, onClose: () => void) {
+  const el = overlay();
+  el.classList.remove('hidden');
+  let msg = '';
+  const render = () => {
+    const stock = Object.entries(ITEMS).filter(([, it]) => it.shop);
+    const knownBy = (id: string) => {
+      const names = st.party.filter(c => ITEMS[id].abilities.length && ITEMS[id].abilities.every(a => c.mastered.includes(a))).map(c => c.name);
+      return names.length ? `<div class="small good">già imparato da: ${names.join(', ')}</div>` : '';
+    };
+    el.innerHTML = `<div class="equipbox">
+      <div class="ehead"><h2>Bottega di Morvane</h2><span class="gold">Oro: ${st.gold}</span><button id="eq-close"><kbd>Esc</kbd>Chiudi</button></div>
+      <div class="msg">${msg}</div>
+      <div class="ecols two">
+        <div class="card"><div class="sub2">In vendita</div>
+          ${stock.map(([id, it]) => `<div class="shoprow"><div>${itemLine(id)} <span class="dim small">· ${SLOT_NAMES[it.slot]}</span>
+            <div class="small">insegna: ${it.abilities.map(a => `${ABILITIES[a].name}${ABILITIES[a].kind === 'tratto' ? ' (tratto)' : ''}`).join(', ') || '—'}</div>${knownBy(id)}</div>
+            <button data-buy="${id}" ${st.gold < it.price ? 'disabled' : ''}>Compra ${it.price}</button></div>`).join('')}
+        </div>
+        <div class="card"><div class="sub2">Zaino (si rivende a metà prezzo)</div>
+          ${st.inv.map((id, n) => `<div class="shoprow"><div>${itemLine(id)}<div class="small">insegna: ${teaches(id)}</div></div>
+            <button data-sell="${n}">Vendi ${Math.floor(ITEMS[id].price / 2)}</button></div>`).join('') || '<div class="dim">Lo zaino è vuoto. Per vendere un oggetto indossato, prima toglilo nella schermata Equipaggiamento.</div>'}
+        </div>
+      </div></div>`;
+    el.querySelectorAll<HTMLElement>('[data-buy]').forEach(b => (b.onclick = () => {
+      const id = b.dataset.buy!;
+      if (st.gold < ITEMS[id].price) return;
+      st.gold -= ITEMS[id].price; st.inv.push(id); sfx('coin');
+      msg = `Comprato: ${ITEMS[id].name}. È nello zaino.`; render();
+    }));
+    el.querySelectorAll<HTMLElement>('[data-sell]').forEach(b => (b.onclick = () => {
+      const n = +b.dataset.sell!; const id = st.inv[n];
+      st.gold += Math.floor(ITEMS[id].price / 2); st.inv.splice(n, 1); sfx('gold');
+      msg = `Venduto: ${ITEMS[id].name}.`; render();
+    }));
+    $('eq-close').onclick = () => close(onClose);
+  };
+  listen(onClose);
+  render();
+}
+

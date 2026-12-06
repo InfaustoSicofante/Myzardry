@@ -14,7 +14,11 @@ npm run build    # build web in dist/
 
 ## Comandi di gioco
 
-W/S avanti e indietro, A/D passo laterale, Q/E ruota, M mappa, P salva, Invio sulle scale, 1-4 azioni in combattimento, R ripeti round, V velocità, H aiuto.
+W/S avanti e indietro, A/D passo laterale, Q/E ruota, M mappa, I equipaggiamento e abilità, P salva, Invio sulle scale, 1-4 azioni in combattimento, R ripeti round, V velocità, N audio, H aiuto.
+
+## Avventurieri e abilità
+
+Tutti i personaggi sono Avventurieri. Le abilità vengono dagli oggetti (`src/data.ts`, ITEMS e ABILITIES): si usano finché l'oggetto è indossato e si imparano per sempre accumulando Punti Risonanza dopo le vittorie. Le arti costano cariche, i tratti costano Vigore (3 + livello). Coppie di abilità attive insieme danno sinergie (SYNERGIES).
 
 ## Download per Windows
 

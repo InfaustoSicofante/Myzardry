@@ -1,36 +1,40 @@
 // Abissi di Morvane – prototipo v0.1
-import { CLASSES, Character, FLOOR1, MONSTERS, RANDOM_TABLE, SPELLS, START, makeParty, xpForLevel } from './data';
+import { ABILITIES, ADVENTURER, Character, FLOOR1, ITEMS, MONSTERS, RANDOM_TABLE, START, makeParty, xpForLevel } from './data';
+import { openEquip, openShop } from './equip';
 import { DIRS, DungeonView } from './renderer';
 import { allowsDiagonal, canMove, diagSegments, isDiag, wallSegments } from './grid';
 import { Action, Combat } from './combat';
-import { alive, canAct, chance, frontRow, levelUp, rand, roll } from './rules';
+import { alive, arts, canAct, canStrike, chance, frontRow, gainPR, has, levelUp, maxCharges, maxHp, rand, roll } from './rules';
 import { ambience, heartbeat, initAudio, sfx, toggleMute } from './audio';
 
 const SAVE_KEY = 'morvane-save-v1';
+let migrated = false;
 const MAP = FLOOR1;
 const H = MAP.length, W = MAP[0].length;
 const $ = (id: string) => document.getElementById(id)!;
 const DIR_NAMES = ['Nord', 'Nord-est', 'Est', 'Sud-est', 'Sud', 'Sud-ovest', 'Ovest', 'Nord-ovest'];
 
 interface Save {
-  party: Character[]; gold: number; where: 'town' | 'dungeon';
+  party: Character[]; gold: number; where: 'town' | 'dungeon'; inv: string[];
   x: number; y: number; dir: number;
   opened: string[]; chests: string[]; traps: string[]; explored: string[];
   bossDead: boolean; known: string[]; fast: boolean;
-  v: number; // 2 = direzioni a 8 passi
+  v: number; // 2 = direzioni a 8 passi, 3 = classe unica Avventuriero
 }
 
 // ---- Stato ---------------------------------------------------------------
 let s: Save = newGame();
-let mode: 'town' | 'explore' | 'combat' | 'automap' | 'gameover' = 'town';
+let mode: 'town' | 'explore' | 'combat' | 'automap' | 'gameover' | 'equip' = 'town';
 let busy = false;
 let stepsSinceFight = 0;
 const sets = { opened: new Set<string>(), chests: new Set<string>(), traps: new Set<string>(), explored: new Set<string>(), known: new Set<string>() };
 
 function newGame(): Save {
+  const party = makeParty();
+  for (const c of party) { c.charges = maxCharges(c); c.hp = maxHp(c); }
   return {
-    party: makeParty(), gold: 120, where: 'town', x: START.x, y: START.y, dir: START.dir,
-    opened: [], chests: [], traps: [], explored: [], bossDead: false, known: [], fast: false, v: 2,
+    party, inv: [], gold: 120, where: 'town', x: START.x, y: START.y, dir: START.dir,
+    opened: [], chests: [], traps: [], explored: [], bossDead: false, known: [], fast: false, v: 3,
   };
 }
 function syncSets() {
@@ -49,7 +53,8 @@ function load(): boolean {
   if (!raw) return false;
   try {
     const data = JSON.parse(raw);
-    if (!data.v) { data.dir = (data.dir ?? 0) * 2; data.v = 2; } // salvataggi della v0.1 avevano 4 direzioni
+    // i salvataggi prima della v3 avevano le classi: non sono compatibili, si ricomincia
+    if (!data.v || data.v < 3) { migrated = true; return false; }
     s = { ...newGame(), ...data }; syncSets(); return true;
   } catch { return false; }
 }
@@ -70,6 +75,7 @@ const wait = (ms: number) => new Promise<void>(r => setTimeout(r, s.fast ? ms * 
 function renderParty(active = -1) {
   updateHeartbeat();
   const front = frontRow(s.party);
+  for (const c of s.party) { c.hp = Math.min(c.hp, maxHp(c)); c.charges = Math.min(c.charges, maxCharges(c)); }
   const el = $('party');
   el.innerHTML = `<div class="rowlabel"><span>Prima fila · seconda fila</span><span>Oro: ${s.gold}</span></div>`;
   s.party.forEach((c, i) => {
@@ -77,17 +83,17 @@ function renderParty(active = -1) {
     const d = document.createElement('div');
     d.className = `char${front.includes(i) ? ' front' : ''}${c.status === 'dead' ? ' dead' : ''}${i === active ? ' active' : ''}`;
     d.innerHTML = `<div class="st">${st}</div><div class="name">${c.name}</div>
-      <div class="cls">${c.race} ${CLASSES[c.cls].name} · Liv ${c.level}</div>
-      <div class="bar"><div style="width:${(100 * c.hp) / c.maxHp}%"></div></div>
-      ${c.maxCharges ? `<div class="bar mp"><div style="width:${(100 * c.charges) / c.maxCharges}%"></div></div>` : ''}
-      <div class="nums"><span>PV ${c.hp}/${c.maxHp}</span><span>${c.maxCharges ? `Cariche ${c.charges}/${c.maxCharges}` : ''}</span></div>`;
+      <div class="cls">${c.race} ${ADVENTURER.name} · Liv ${c.level}</div>
+      <div class="bar"><div style="width:${(100 * c.hp) / maxHp(c)}%"></div></div>
+      <div class="bar mp"><div style="width:${(100 * c.charges) / maxCharges(c)}%"></div></div>
+      <div class="nums"><span>PV ${c.hp}/${maxHp(c)}</span><span>Cariche ${c.charges}/${maxCharges(c)}</span></div>`;
     el.appendChild(d);
   });
 }
 
 /** Battito cardiaco se il party sta per cadere: meno di un quarto dei PV totali. */
 function updateHeartbeat() {
-  const hp = s.party.reduce((a, c) => a + c.hp, 0), max = s.party.reduce((a, c) => a + c.maxHp, 0);
+  const hp = s.party.reduce((a, c) => a + c.hp, 0), max = s.party.reduce((a, c) => a + maxHp(c), 0);
   heartbeat(mode !== 'town' && mode !== 'gameover' && s.party.some(alive) && hp < max * 0.25);
 }
 /** Ambienza in base al luogo: città, guardiano o dungeon. */
@@ -205,7 +211,7 @@ async function cellEvent(ch: string, k: string) {
   stepsSinceFight++;
   if (ch === 'T' && !sets.traps.has(k)) {
     sets.traps.add(k);
-    const thief = s.party.find(c => c.cls === 'ladro' && canAct(c));
+    const thief = s.party.find(c => has(c, 'trappole') && canAct(c));
     if (thief && chance(45 + (thief.stats.des - 10) * 5)) { sfx('trap', 0.6); log(`${thief.name} nota una piastra a pressione e la evita.`, 'good'); }
     else {
       sfx('trap'); sfx('boulder', 1, 0.35); sfx('phit', 0.8, 0.5);
@@ -226,10 +232,9 @@ async function cellEvent(ch: string, k: string) {
       const gold = 60 + roll([2, 10, 0]); s.gold += gold; sfx('gold', 1, 0.8); sfx('gold', 0.8, 1.0);
       log(`Nello scrigno: ${gold} monete d'oro e un vecchio sigillo minerario.`, 'gold');
     } else {
-      const w = s.party.find(c => c.name === 'Ilsa') ?? s.party[0];
-      w.weapon = { name: 'Lama del Pozzo', dmg: [1, 8, 2] };
+      s.inv.push('lama');
       sfx('miss', 0.8, 0.8);
-      log(`Nello scrigno: la Lama del Pozzo (1d8+2). ${w.name} la impugna.`, 'gold');
+      log('Nello scrigno: la Lama del Pozzo (1d8+2, insegna Colpo rapido e Doppio fendente). È nello zaino: I per equipaggiarla.', 'gold');
     }
     renderParty(); renderHud(); return;
   }
@@ -308,10 +313,11 @@ function renderMenu() {
   let title = `Azione per ${c.name}`;
   if (sub.kind === 'main') {
     const pct = groups.length ? combat.hitPctVs(c, groups[0].i) : 0;
-    buttons.push({ key: '1', label: front ? `Attacca (${pct}% di colpire)` : 'Attacca (solo prima fila)', disabled: !front, fn: () => groups.length > 1 ? (sub = { kind: 'group' }, renderMenu()) : choose({ kind: 'attack', group: groups[0].i }) });
+    const reach = canStrike(s.party, chooser);
+    buttons.push({ key: '1', label: reach ? `Attacca (${pct}% di colpire)` : 'Attacca (serve la prima fila o un\'arma a distanza)', disabled: !reach, fn: () => groups.length > 1 ? (sub = { kind: 'group' }, renderMenu()) : choose({ kind: 'attack', group: groups[0].i }) });
     buttons.push({ key: '2', label: 'Para (dimezza i danni)', fn: () => choose({ kind: 'parry' }) });
-    const spells = CLASSES[c.cls].spells;
-    buttons.push({ key: '3', label: spells.length ? `Magia (${c.charges} cariche)` : 'Magia', disabled: !spells.length || c.charges <= 0, fn: () => { sub = { kind: 'spells' }; renderMenu(); } });
+    const spells = arts(c);
+    buttons.push({ key: '3', label: `Arti (${c.charges} cariche)`, disabled: !spells.length || c.charges <= 0, fn: () => { sub = { kind: 'spells' }; renderMenu(); } });
     if (chooser === nextChooser(-1)) {
       buttons.push({ key: '4', label: 'Fuggi', fn: () => flee() });
       if (combat.lastActions) buttons.push({ key: 'R', label: 'Ripeti round precedente', fn: () => repeat() });
@@ -320,16 +326,18 @@ function renderMenu() {
     title = `${c.name} attacca…`;
     groups.forEach((e, n) => buttons.push({ key: String(n + 1), label: `${combat!.groupName(e.g)} (${combat!.hitPctVs(c, e.i)}%)`, fn: () => choose({ kind: 'attack', group: e.i }) }));
   } else if (sub.kind === 'spells') {
-    title = `${c.name} – magie`;
-    CLASSES[c.cls].spells.forEach((id, n) => {
-      const sp = SPELLS[id];
-      buttons.push({ key: String(n + 1), label: `${sp.name} – ${sp.desc}`, fn: () => pickSpell(id) });
+    title = `${c.name} – arti`;
+    arts(c).forEach((id, n) => {
+      const sp = ABILITIES[id];
+      const melee = id === 'doppio' || id === 'mirato' || id === 'spacca';
+      const off = melee && !canStrike(s.party, chooser);
+      buttons.push({ key: String(n + 1), label: `${sp.name} – ${off ? 'serve la prima fila o un\'arma a distanza' : sp.desc}`, disabled: off || c.charges < (sp.cost ?? 1), fn: () => pickSpell(id) });
     });
   } else if (sub.kind === 'target') {
-    const sp = SPELLS[sub.spell];
+    const sp = ABILITIES[sub.spell];
     const spell = sub.spell;
     title = `${sp.name}: bersaglio`;
-    if (sp.target === 'ally') s.party.forEach((a, n) => buttons.push({ key: String(n + 1), label: `${a.name} (${a.hp}/${a.maxHp})`, disabled: !alive(a), fn: () => choose({ kind: 'spell', spell, target: n }) }));
+    if (sp.target === 'ally') s.party.forEach((a, n) => buttons.push({ key: String(n + 1), label: `${a.name} (${a.hp}/${maxHp(a)})`, disabled: !alive(a), fn: () => choose({ kind: 'spell', spell, target: n }) }));
     else groups.forEach((e, n) => buttons.push({ key: String(n + 1), label: combat!.groupName(e.g), fn: () => choose({ kind: 'spell', spell, target: e.i }) }));
   }
   const m = $('menu');
@@ -345,7 +353,7 @@ function renderMenu() {
 }
 
 function pickSpell(id: string) {
-  const sp = SPELLS[id];
+  const sp = ABILITIES[id];
   const groups = combat!.liveGroups();
   if (sp.target === 'party') return choose({ kind: 'spell', spell: id, target: 0 });
   if ((sp.target === 'enemy' || sp.target === 'group') && groups.length === 1) return choose({ kind: 'spell', spell: id, target: groups[0].i });
@@ -370,7 +378,7 @@ function repeat() {
   s.party.forEach((c, i) => {
     let a = last[i];
     if (!canAct(c)) { actions[i] = null; return; }
-    if (!a || (a.kind === 'spell' && c.charges <= 0) || (a.kind === 'attack' && !frontRow(s.party).includes(i))) a = { kind: 'parry' };
+    if (!a || (a.kind === 'spell' && (c.charges <= 0 || !arts(c).includes(a.spell))) || (a.kind === 'attack' && !canStrike(s.party, i))) a = { kind: 'parry' };
     actions[i] = a;
   });
   chooser = -1;
@@ -393,7 +401,7 @@ async function flee() {
 function afterRound(res: 'win' | 'lose' | 'continue') {
   if (res === 'continue') { beginRound(); return; }
   if (res === 'lose') { endCombat(false); gameOver(); return; }
-  const { xp, gold } = combat!.rewards();
+  const { xp, gold, pr } = combat!.rewards();
   const living = s.party.filter(alive);
   const each = Math.floor(xp / living.length);
   living.forEach(c => (c.xp += each));
@@ -402,7 +410,9 @@ function afterRound(res: 'win' | 'lose' | 'continue') {
     if (!sets.known.has(g.def.id)) { sets.known.add(g.def.id); log(`Ora sapete cosa erano: ${g.def.plural}.`, 'magic'); }
   }
   sfx('victory', 0.8, 0.4); if (gold > 0) sfx('gold', 0.7, 0.2);
-  log(`Vittoria! ${each} punti esperienza a testa e ${gold} monete d'oro.`, 'gold');
+  log(`Vittoria! ${each} punti esperienza a testa, ${pr} Punti Risonanza e ${gold} monete d'oro.`, 'gold');
+  const learned = living.flatMap(c => gainPR(c, pr));
+  if (learned.length) { sfx('levelup', 0.8, 1.2); learned.forEach(l => log(l, 'magic')); }
   if (living.some(c => c.xp >= xpForLevel(c.level + 1))) log('Qualcuno è pronto a salire di livello: riposate alla locanda.', 'gold');
   if (combat!.groups.some(g => g.def.ability === 'boss')) {
     s.bossDead = true;
@@ -436,8 +446,8 @@ function enterTown() {
 function renderTown() {
   const t = $('town');
   t.classList.remove('hidden');
-  const rows = s.party.map(c => `<tr><td>${c.name}</td><td>${c.race} ${CLASSES[c.cls].name}</td><td>${c.level}</td>
-    <td>${c.status === 'dead' ? '<span style="color:var(--bad)">morto</span>' : `${c.hp}/${c.maxHp}`}</td>
+  const rows = s.party.map(c => `<tr><td>${c.name}</td><td>${c.race} ${ADVENTURER.name}</td><td>${c.level}</td>
+    <td>${c.status === 'dead' ? '<span style="color:var(--bad)">morto</span>' : `${c.hp}/${maxHp(c)}`}</td>
     <td>${Math.max(0, xpForLevel(c.level + 1) - c.xp)}</td></tr>`).join('');
   const dead = s.party.filter(c => c.status === 'dead');
   const temple = dead.reduce((a, c) => a + 40 * c.level, 0);
@@ -451,7 +461,9 @@ function renderTown() {
       <button data-k="1"><kbd>1</kbd>Locanda: riposa e sali di livello</button>
       <button data-k="2" ${dead.length ? '' : 'disabled'}><kbd>2</kbd>Tempio: resuscita i caduti${dead.length ? ` (${temple} oro)` : ''}</button>
       <button data-k="3" ${s.party.some(alive) ? '' : 'disabled'}><kbd>3</kbd>Scendi negli Abissi</button>
-      <button data-k="4"><kbd>4</kbd>Nuova partita</button>
+      <button data-k="4"><kbd>4</kbd>Bottega: compra e vendi equipaggiamento</button>
+      <button data-k="5"><kbd>5</kbd>Equipaggiamento e abilità</button>
+      <button data-k="6"><kbd>6</kbd>Nuova partita</button>
       <div style="color:var(--dim);font-size:12px;margin-top:8px">Salvataggio automatico in città.</div>
     </div></div>`;
   t.querySelectorAll('button').forEach(b => (b.onclick = () => townAction((b as HTMLElement).dataset.k!)));
@@ -459,7 +471,7 @@ function renderTown() {
 function townAction(k: string) {
   if (k === '1') {
     const lines: string[] = [];
-    for (const c of s.party) if (alive(c)) { c.hp = c.maxHp; c.charges = c.maxCharges; lines.push(...levelUp(c)); c.hp = c.maxHp; c.charges = c.maxCharges; }
+    for (const c of s.party) if (alive(c)) { lines.push(...levelUp(c)); c.hp = maxHp(c); c.charges = maxCharges(c); }
     sfx('coin');
     if (lines.length) sfx('levelup', 1, 0.3);
     townMsg = 'Il party riposa alla Lanterna Spenta. PV e cariche ripristinati.' + (lines.length ? '\n' + lines.join('\n') : '');
@@ -486,6 +498,10 @@ function townAction(k: string) {
     renderParty(); renderHud();
     return;
   } else if (k === '4') {
+    sfx('menu'); openShop(s, () => { save(true); renderTown(); }); return;
+  } else if (k === '5') {
+    sfx('menu'); openEquip(s, () => { save(true); renderTown(); }); return;
+  } else if (k === '6') {
     if (!confirmNew) { confirmNew = true; townMsg = 'Premi di nuovo "Nuova partita" per cancellare il salvataggio.'; renderTown(); return; }
     s = newGame(); syncSets(); townMsg = 'Nuova partita iniziata.'; save(true);
   }
@@ -511,7 +527,7 @@ function gameOver() {
 const HELP = `<b style="color:var(--gold)">Comandi</b><br>
 <kbd>W</kbd>/<kbd>↑</kbd> avanti · <kbd>S</kbd>/<kbd>↓</kbd> indietro<br>
 <kbd>A</kbd> <kbd>D</kbd> passo laterale · <kbd>Q</kbd> <kbd>E</kbd> / <kbd>←</kbd> <kbd>→</kbd> ruota (45° nei passaggi diagonali)<br>
-<kbd>M</kbd> mappa · <kbd>P</kbd> salva · <kbd>Invio</kbd> usa le scale<br>
+<kbd>M</kbd> mappa · <kbd>I</kbd> equipaggiamento e abilità · <kbd>P</kbd> salva · <kbd>Invio</kbd> usa le scale<br>
 <kbd>1-4</kbd> azioni in combattimento · <kbd>R</kbd> ripeti round<br>
 <kbd>V</kbd> velocità combattimento · <kbd>N</kbd> audio sì/no · <kbd>H</kbd> mostra/nascondi aiuto`;
 
@@ -520,7 +536,8 @@ window.addEventListener('keydown', e => {
   if (k === 'h') { sfx('menu', 0.6); $('help').classList.toggle('hidden'); return; }
   if (k === 'n') { log(toggleMute() ? 'Audio disattivato (N per riattivarlo).' : 'Audio attivato.', 'dim'); return; }
   if (k === 'v') { s.fast = !s.fast; log(`Velocità combattimento: ${s.fast ? 'veloce' : 'normale'}.`, 'dim'); if (mode === 'combat') renderMenu(); return; }
-  if (mode === 'town') { if ('1234'.includes(k)) townAction(k); return; }
+  if (mode === 'equip') return; // gestito dalla schermata
+  if (mode === 'town') { if (document.getElementById('equip')?.classList.contains('hidden') === false) return; if ('123456'.includes(k)) townAction(k); return; }
   if (mode === 'gameover') { if (k === '1') $('go-load').click(); if (k === '2') $('go-new').click(); return; }
   if (mode === 'automap') { if (k === 'm' || k === 'escape') { sfx('map', 0.7); mode = 'explore'; $('automap').classList.add('hidden'); } return; }
   if (mode === 'combat') {
@@ -538,6 +555,7 @@ window.addEventListener('keydown', e => {
   if (moves[k]) { e.preventDefault(); const [rel, turn] = moves[k]; step(rel, turn); return; }
   if (k === 'm') { sfx('map'); mode = 'automap'; $('automap').classList.remove('hidden'); drawMap($('automap').querySelector('canvas')!, 32, false); return; }
   if (k === 'p') { s.where = 'dungeon'; save(); return; }
+  if (k === 'i') { sfx('menu'); mode = 'equip'; openEquip(s, () => { mode = 'explore'; renderParty(); renderHud(); }); return; }
   if (k === 'enter' && MAP[s.y][s.x] === '<') { sfx('stairs'); log('Risalite verso la luce del giorno.', 'dim'); enterTown(); }
 });
 
@@ -560,6 +578,7 @@ function boot() {
 initAudio();
 if (!load()) { s = newGame(); syncSets(); }
 log('Benvenuti a Morvane. Premete H per i comandi.', 'gold');
+if (migrated) log('Nuova versione: tutti sono Avventurieri e imparano abilità dall\'equipaggiamento. Il vecchio salvataggio è stato azzerato.', 'magic');
 boot();
 // esposto per i test automatici
 (window as unknown as { __game: unknown }).__game = { get s() { return s; }, get mode() { return mode; }, MONSTERS, startCombat, view };

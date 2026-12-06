@@ -1,5 +1,5 @@
-// Regole: dadi, tiri per colpire, livelli.
-import { CLASSES, Character, Dice, statBonus, xpForLevel } from './data';
+// Regole: dadi, tiri per colpire, livelli, equipaggiamento e abilita'.
+import { ABILITIES, ADVENTURER, Character, Dice, ITEMS, ItemDef, SLOTS, SYNERGIES, statBonus, xpForLevel } from './data';
 
 export const rand = (n: number) => Math.floor(Math.random() * n);
 export const roll = ([n, d, b]: Dice) => {
@@ -10,17 +10,71 @@ export const roll = ([n, d, b]: Dice) => {
 export const chance = (pct: number) => Math.random() * 100 < pct;
 export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
+// ---- Equipaggiamento e abilita' ---------------------------------------------
+export const FISTS: ItemDef = { name: 'Pugni', slot: 'arma', dmg: [1, 2, 0], abilities: [], price: 0 };
+export const items = (c: Character) => SLOTS.map(sl => c.equip[sl]).filter((x): x is string => !!x).map(id => ITEMS[id]);
+export const weapon = (c: Character) => (c.equip.arma ? ITEMS[c.equip.arma] : FISTS);
+
+/** Abilita' che il personaggio puo' usare ora: quelle imparate piu' quelle date dagli oggetti indossati. */
+export function available(c: Character): string[] {
+  const set = new Set(c.mastered);
+  for (const it of items(c)) for (const a of it.abilities) set.add(a);
+  return [...set];
+}
+/** Arti utilizzabili in combattimento. */
+export const arts = (c: Character) => available(c).filter(a => ABILITIES[a].kind === 'arte');
+/** Punti Vigore per tenere attivi i tratti. */
+export const vigor = (c: Character) => 3 + c.level;
+export const vigorUsed = (c: Character) => activeTraits(c).reduce((t, a) => t + (ABILITIES[a].cost ?? 0), 0);
+/** Tratti attivi: scelti dal giocatore e ancora disponibili (oggetto indossato o imparati). */
+export function activeTraits(c: Character) {
+  const av = new Set(available(c));
+  return c.traits.filter(t => av.has(t));
+}
+/** Il personaggio ha l'abilita' attiva? (arte disponibile o tratto acceso) */
+export function has(c: Character, id: string) {
+  return ABILITIES[id].kind === 'arte' ? available(c).includes(id) : activeTraits(c).includes(id);
+}
+export function synergies(c: Character) {
+  return Object.entries(SYNERGIES).filter(([, s]) => has(c, s.needs[0]) && has(c, s.needs[1])).map(([id]) => id);
+}
+export const hasSyn = (c: Character, id: string) => synergies(c).includes(id);
+
+/** Accende o spegne un tratto. Restituisce false se non c'e' abbastanza Vigore. */
+export function toggleTrait(c: Character, id: string) {
+  if (c.traits.includes(id)) { c.traits = c.traits.filter(t => t !== id); return true; }
+  if (vigorUsed(c) + (ABILITIES[id].cost ?? 0) > vigor(c)) return false;
+  c.traits.push(id);
+  return true;
+}
+
+/** Distribuisce i Punti Risonanza alle abilita' degli oggetti indossati. Restituisce le righe da mostrare. */
+export function gainPR(c: Character, amount: number): string[] {
+  const out: string[] = [];
+  for (const it of items(c)) for (const a of it.abilities) {
+    if (c.mastered.includes(a)) continue;
+    c.pr[a] = (c.pr[a] ?? 0) + amount;
+    if (c.pr[a] >= ABILITIES[a].pr) { c.mastered.push(a); delete c.pr[a]; out.push(`${c.name} ha imparato ${ABILITIES[a].name}!`); }
+  }
+  return out;
+}
+
+// ---- Valori derivati ---------------------------------------------------------
+export const maxHp = (c: Character) => Math.floor(c.maxHp * (has(c, 'robusto') ? 1.2 : 1));
+export const maxCharges = (c: Character) => 2 + Math.max(0, statBonus(c.stats.men), statBonus(c.stats.spi)) + Math.floor(c.level / 2);
 export function charAtk(c: Character) {
-  return Math.floor(CLASSES[c.cls].atkPerLevel * c.level) + statBonus(c.stats.des) + 1;
+  const gear = items(c).reduce((t, it) => t + (it.atk ?? 0), 0);
+  return Math.floor(ADVENTURER.atkPerLevel * c.level) + statBonus(c.stats.des) + 1 + gear + (has(c, 'precisione') ? 1 : 0);
 }
 export function charDef(c: Character, bonus = 0) {
-  return CLASSES[c.cls].baseDef + c.armorDef + statBonus(c.stats.des) + bonus;
+  return ADVENTURER.baseDef + items(c).reduce((t, it) => t + (it.def ?? 0), 0) + statBonus(c.stats.des) + bonus;
 }
 export function hitChance(atk: number, def: number) {
   return clamp(62 + (atk - def) * 6, 5, 95);
 }
 export function meleeDamage(c: Character) {
-  return Math.max(1, roll(c.weapon.dmg) + statBonus(c.stats.for));
+  const w = weapon(c);
+  return Math.max(1, roll(w.dmg!) + statBonus(c.stats.for) + (w.ranged && has(c, 'tiratore') ? 2 : 0));
 }
 
 export const alive = (c: Character) => c.status !== 'dead';
@@ -30,20 +84,21 @@ export const canAct = (c: Character) => c.status === 'ok';
 export function frontRow(party: Character[]) {
   return party.map((c, i) => ({ c, i })).filter(e => alive(e.c)).slice(0, 3).map(e => e.i);
 }
+/** Puo' attaccare con l'arma: in prima fila, oppure con un'arma a distanza. */
+export const canStrike = (party: Character[], i: number) => frontRow(party).includes(i) || !!weapon(party[i]).ranged;
 
-/** Sale di livello finché l'esperienza lo permette. Restituisce le righe da mostrare. */
+/** Sale di livello finche' l'esperienza lo permette. Restituisce le righe da mostrare. */
 export function levelUp(c: Character): string[] {
   const out: string[] = [];
   while (c.xp >= xpForLevel(c.level + 1)) {
     c.level++;
-    const gain = Math.max(1, 1 + rand(CLASSES[c.cls].hitDie) + statBonus(c.stats.tem));
+    const gain = Math.max(1, 1 + rand(ADVENTURER.hitDie) + statBonus(c.stats.tem));
     c.maxHp += gain;
     const ups: string[] = [];
     for (const k of Object.keys(c.stats) as (keyof typeof c.stats)[]) {
       if (c.stats[k] < 18 && chance(30)) { c.stats[k]++; ups.push(k.toUpperCase()); }
     }
-    if (c.maxCharges > 0) c.maxCharges += 1;
-    out.push(`${c.name} sale al livello ${c.level}! +${gain} PV${ups.length ? ', migliora ' + ups.join(' ') : ''}.`);
+    out.push(`${c.name} sale al livello ${c.level}! +${gain} PV, +1 Vigore${ups.length ? ', migliora ' + ups.join(' ') : ''}.`);
   }
   return out;
 }

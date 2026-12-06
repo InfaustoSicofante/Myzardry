@@ -1,7 +1,7 @@
 // Combattimento a round: il giocatore sceglie le azioni, poi tutti agiscono per iniziativa.
 import { sfx } from './audio';
-import { Character, MONSTERS, MonsterDef, SPELLS, statBonus } from './data';
-import { alive, canAct, chance, charAtk, charDef, frontRow, hitChance, meleeDamage, rand, roll } from './rules';
+import { ABILITIES, Character, MONSTERS, MonsterDef, statBonus } from './data';
+import { alive, canAct, canStrike, chance, charAtk, charDef, clamp, frontRow, has, hasSyn, hitChance, maxHp, meleeDamage, rand, roll } from './rules';
 
 export interface MonsterInst { hp: number; maxHp: number; asleep: boolean }
 export interface Group { def: MonsterDef; mons: MonsterInst[] }
@@ -24,6 +24,7 @@ export class Combat {
   veil = 0;
   lastActions: (Action | null)[] | null = null;
   private parrying = new Set<number>();
+  private defDown = new Map<number, number>();
   private bossTurn = 0;
 
   constructor(public party: Character[], ids: string[], public known: Set<string>, private h: CombatHooks) {
@@ -49,7 +50,7 @@ export class Combat {
 
   hitPctVs(c: Character, group: number) {
     const g = this.groups[group];
-    return hitChance(charAtk(c), g.def.def);
+    return hitChance(charAtk(c), Math.max(0, g.def.def - (this.defDown.get(group) ?? 0)));
   }
 
   private retarget(group: number) {
@@ -114,62 +115,86 @@ export class Combat {
     return this.outcome();
   }
 
+  /** Un attacco con l'arma. mult moltiplica il danno, bonus si somma alla probabilita' di colpire. */
+  private strike(c: Character, gi: number, mult = 1, bonus = 0): boolean {
+    const g = this.groups[gi];
+    const m = g.mons.find(x => x.hp > 0);
+    if (!m) return false;
+    sfx('swing');
+    const def = Math.max(0, g.def.def - (this.defDown.get(gi) ?? 0));
+    if (!m.asleep && !chance(clamp(hitChance(charAtk(c), def) + bonus, 5, 95))) {
+      sfx('miss', 0.8, 0.08); this.h.log(`${c.name} manca il colpo.`, 'dim'); return false;
+    }
+    let dmg = Math.ceil(meleeDamage(c) * mult);
+    const crit = has(c, 'critico') && chance(10 + statBonus(c.stats.fort) * 3);
+    if (crit) dmg *= hasSyn(c, 'manoferma') ? 3 : 2;
+    sfx(crit ? 'crit' : 'hit', 1, 0.08);
+    m.hp -= dmg; m.asleep = false;
+    this.h.flashMonster(gi);
+    this.h.log(`${c.name} colpisce ${this.known.has(g.def.id) ? g.def.name : g.def.unknownName}${crit ? ' con un colpo critico' : ''}: ${dmg} ${dmg === 1 ? "danno" : "danni"}.`, crit ? 'good' : '');
+    if (m.hp <= 0) { sfx('mdie', 1, 0.25); this.h.log(`${this.known.has(g.def.id) ? g.def.name : 'La creatura'} cade.`, 'good'); }
+    return true;
+  }
+
   private async partyAct(i: number, a: Action) {
     const c = this.party[i];
     if (a.kind === 'parry') { this.h.log(`${c.name} si mette in guardia.`, 'dim'); return; }
     if (a.kind === 'attack') {
-      if (!frontRow(this.party).includes(i)) { this.h.log(`${c.name} non raggiunge i nemici.`, 'dim'); return; }
+      if (!canStrike(this.party, i)) { this.h.log(`${c.name} non raggiunge i nemici.`, 'dim'); return; }
       const gi = this.retarget(a.group);
       if (gi < 0) return;
-      const g = this.groups[gi];
-      const m = g.mons.find(x => x.hp > 0)!;
-      const hits = 1 + (c.cls === 'guerriero' && c.level >= 4 ? 1 : 0);
-      for (let k = 0; k < hits; k++) {
-        if (m.hp <= 0) break;
-        sfx('swing');
-        if (m.asleep || chance(hitChance(charAtk(c), g.def.def))) {
-          let dmg = meleeDamage(c);
-          const crit = c.cls === 'ladro' && chance(10 + statBonus(c.stats.fort) * 3);
-          if (crit) dmg *= 2;
-          sfx(crit ? 'crit' : 'hit', 1, 0.08);
-          m.hp -= dmg; m.asleep = false;
-          this.h.flashMonster(gi);
-          this.h.log(`${c.name} colpisce ${this.known.has(g.def.id) ? g.def.name : g.def.unknownName}${crit ? ' con un colpo critico' : ''}: ${dmg} ${dmg === 1 ? "danno" : "danni"}.`, crit ? 'good' : '');
-          if (m.hp <= 0) { sfx('mdie', 1, 0.25); this.h.log(`${this.known.has(g.def.id) ? g.def.name : 'La creatura'} cade.`, 'good'); }
-        } else { sfx('miss', 0.8, 0.08); this.h.log(`${c.name} manca il colpo.`, 'dim'); }
-      }
+      const hits = has(c, 'rapido') ? 2 : 1;
+      for (let k = 0; k < hits; k++) this.strike(c, gi);
       return;
     }
-    // magia
-    const sp = SPELLS[a.spell];
-    if (c.charges <= 0) { this.h.log(`${c.name} non ha più cariche magiche.`, 'dim'); return; }
-    c.charges--;
-    this.h.log(`${c.name} lancia ${sp.name}!`, 'magic');
-    if (a.spell === 'scintilla') {
+    // arti
+    const sp = ABILITIES[a.spell];
+    if (c.charges < (sp.cost ?? 1)) { this.h.log(`${c.name} non ha più cariche.`, 'dim'); return; }
+    if (has(c, 'risparmio') && chance(25)) this.h.log(`${c.name} usa ${sp.name} senza consumare cariche.`, 'magic');
+    else c.charges -= sp.cost ?? 1;
+    this.h.log(`${c.name} usa ${sp.name}!`, 'magic');
+    if (a.spell === 'doppio' || a.spell === 'mirato' || a.spell === 'spacca') {
+      if (!canStrike(this.party, i)) { this.h.log(`${c.name} non raggiunge i nemici.`, 'dim'); return; }
+      const gi = this.retarget(a.target); if (gi < 0) return;
+      if (a.spell === 'doppio') { const n = hasSyn(c, 'turbine') ? 3 : 2; for (let k = 0; k < n; k++) { this.strike(c, gi); await this.h.wait(150); } }
+      else if (a.spell === 'mirato') this.strike(c, gi, 1.5, 25);
+      else if (this.strike(c, gi)) {
+        this.defDown.set(gi, (this.defDown.get(gi) ?? 0) + 2);
+        this.h.log(`La corazza di ${this.groupName(this.groups[gi])} si incrina (−2 Difesa).`, 'good');
+      }
+    } else if (a.spell === 'scintilla') {
       const gi = this.retarget(a.target); if (gi < 0) return;
       const g = this.groups[gi]; const m = g.mons.find(x => x.hp > 0)!;
-      const dmg = roll([2, 6, Math.max(0, statBonus(c.stats.men))]);
       sfx('fire');
+      const dmg = roll([has(c, 'fiamma') ? 3 : 2, 6, Math.max(0, statBonus(c.stats.men))]);
       m.hp -= dmg; m.asleep = false; this.h.flashMonster(gi);
       this.h.log(`Le fiamme bruciano per ${dmg} danni.`);
       if (m.hp <= 0) { sfx('mdie', 0.8, 0.5); this.h.log('Il bersaglio si riduce in cenere.', 'good'); }
+      if (hasSyn(c, 'brace')) {
+        let n = 0;
+        for (const o of g.mons) if (o !== m && o.hp > 0) { o.hp -= roll([1, 6, 0]); o.asleep = false; n++; if (o.hp <= 0) this.h.log('Una creatura si riduce in cenere.', 'good'); }
+        if (n) this.h.log('Brace ardente: le fiamme si propagano al gruppo.', 'magic');
+      }
     } else if (a.spell === 'sonno') {
       const gi = this.retarget(a.target); if (gi < 0) return;
       const g = this.groups[gi];
       sfx('sleep');
+      const extra = hasSyn(c, 'ninna') ? 15 : 0;
       let n = 0;
-      for (const m of g.mons) if (m.hp > 0 && g.def.ability !== 'boss' && chance(75 - g.def.level * 8)) { m.asleep = true; n++; }
+      for (const m of g.mons) if (m.hp > 0 && g.def.ability !== 'boss' && chance(75 + extra - g.def.level * 8)) { m.asleep = true; n++; }
       this.h.log(n ? `${n} ${n > 1 ? 'nemici si addormentano' : 'nemico si addormenta'}.` : 'Nessuno cede al sonno.');
     } else if (a.spell === 'cura') {
       const t = this.party[a.target];
       if (!alive(t)) { this.h.log('Troppo tardi: la cura non riporta in vita.', 'dim'); return; }
       sfx('heal');
-      const heal = roll([1, 8, 2 + Math.max(0, statBonus(c.stats.spi))]);
-      t.hp = Math.min(t.maxHp, t.hp + heal);
+      let heal = roll([1, 8, 2 + Math.max(0, statBonus(c.stats.spi))]);
+      if (has(c, 'devozione')) heal = Math.floor(heal * 1.5);
+      if (hasSyn(c, 'pellegrino')) { heal += 2; if (t.status === 'sleep') t.status = 'ok'; }
+      t.hp = Math.min(maxHp(t), t.hp + heal);
       this.h.log(`${t.name} recupera ${heal} PV.`, 'good');
     } else if (a.spell === 'velo') {
-      this.veil = 2; sfx('heal', 0.8);
-      this.h.log('Un velo di luce avvolge il party (+2 Difesa).', 'good');
+      this.veil = Math.max(this.veil, hasSyn(c, 'bastione') ? 3 : 2); sfx('heal', 0.8);
+      this.h.log(`Un velo di luce avvolge il party (+${this.veil} Difesa).`, 'good');
     }
   }
 
@@ -195,7 +220,8 @@ export class Combat {
     if (g.def.ability === 'sleep' && chance(25)) {
       const targets = this.party.filter(canAct);
       const t = targets[rand(targets.length)];
-      if (t && chance(60 - statBonus(t.stats.spi) * 10)) { t.status = 'sleep'; sfx('asleep'); this.h.log(`${name} sparge polvere: ${t.name} si addormenta.`, 'bad'); }
+      if (t && has(t, 'veglia')) this.h.log(`${name} sparge polvere, ma ${t.name} resta ben sveglio.`, 'dim');
+      else if (t && chance(60 - statBonus(t.stats.spi) * 10)) { t.status = 'sleep'; sfx('asleep'); this.h.log(`${name} sparge polvere: ${t.name} si addormenta.`, 'bad'); }
       else if (t) this.h.log(`${name} sparge polvere, ma ${t.name} resiste.`, 'dim');
       return;
     }
@@ -210,6 +236,7 @@ export class Combat {
       if (chance(hitChance(g.def.atk, def))) {
         let dmg = roll(g.def.dmg);
         if (this.parrying.has(ti)) dmg = Math.ceil(dmg / 2);
+        if (has(t, 'pelle')) dmg = Math.max(1, dmg - 1);
         sfx(this.parrying.has(ti) ? 'miss' : 'phit', 1, 0.08);
         this.h.partyHit();
         this.h.log(`${name} colpisce ${t.name}: ${dmg} ${dmg === 1 ? "danno" : "danni"}.`, 'bad');
@@ -225,8 +252,8 @@ export class Combat {
   }
 
   rewards() {
-    let xp = 0, gold = 0;
-    for (const g of this.groups) for (const _ of g.mons) { xp += g.def.xp; gold += roll(g.def.gold); }
-    return { xp, gold };
+    let xp = 0, gold = 0, pr = 0;
+    for (const g of this.groups) for (const _ of g.mons) { xp += g.def.xp; gold += roll(g.def.gold); pr += g.def.pr ?? g.def.level * 2; }
+    return { xp, gold, pr };
   }
 }
