@@ -15,23 +15,38 @@ export const STAT_NAMES: Record<StatKey, string> = {
 // usare; dopo abbastanza Punti Risonanza (PR) guadagnati in battaglia diventa propria per sempre.
 export const ADVENTURER = { name: 'Avventuriero', hitDie: 8, baseDef: 2, atkPerLevel: 0.75 };
 
-export type Slot = 'arma' | 'corpo' | 'testa' | 'acc' | 'cuore';
-export const SLOT_NAMES: Record<Slot, string> = { arma: 'Arma', corpo: 'Corpo', testa: 'Testa', acc: 'Accessorio', cuore: 'Cuore' };
-export const SLOTS: Slot[] = ['arma', 'corpo', 'testa', 'acc', 'cuore'];
+// Posti dell'equipaggiamento: arma, corpo, testa e due Vestigia (accessori e Cuori di classe).
+export type ItemSlot = 'arma' | 'corpo' | 'testa' | 'vestigia';
+export type Slot = 'arma' | 'corpo' | 'testa' | 'v1' | 'v2';
+export const SLOT_NAMES: Record<Slot, string> = { arma: 'Arma', corpo: 'Corpo', testa: 'Testa', v1: 'Vestigia I', v2: 'Vestigia II' };
+export const ITEM_SLOT_NAMES: Record<ItemSlot, string> = { arma: 'Arma', corpo: 'Corpo', testa: 'Testa', vestigia: 'Vestigia' };
+export const SLOTS: Slot[] = ['arma', 'corpo', 'testa', 'v1', 'v2'];
+export const itemSlotOf = (sl: Slot): ItemSlot => (sl === 'v1' || sl === 'v2' ? 'vestigia' : sl);
 
 // ---- Cuori delle classi ------------------------------------------------------
-// Otto artefatti, uno per ogni classe classica del genere. Chi indossa un Cuore puo' usare
-// l'equipaggiamento riservato a quella classe e ottiene l'abilita' omonima (un tratto).
-// Imparata per sempre (costa molti PR), l'abilita' da' accesso a quell'equipaggiamento anche senza il Cuore.
-export const HEARTS: Record<string, { name: string; heart: string }> = {
-  guerriero: { name: 'Guerriero', heart: 'Cuore del Guerriero' },
-  mago: { name: 'Mago', heart: 'Cuore del Mago' },
-  sacerdote: { name: 'Sacerdote', heart: 'Cuore del Sacerdote' },
-  ladro: { name: 'Ladro', heart: 'Cuore del Ladro' },
-  alfiere: { name: 'Alfiere', heart: "Cuore dell'Alfiere" },
-  samurai: { name: 'Samurai', heart: 'Cuore del Samurai' },
-  signore: { name: 'Signore', heart: 'Cuore del Signore' },
-  ninja: { name: 'Ninja', heart: 'Cuore del Ninja' },
+// Otto artefatti, uno per ogni classe classica del genere, da indossare nelle Vestigia.
+// Chi indossa un Cuore puo' usare l'equipaggiamento riservato a quella classe e ottiene l'abilita' omonima,
+// ma ne subisce i limiti finche' lo indossa. Imparata per sempre (costa molti PR), l'abilita' da' accesso
+// a quell'equipaggiamento anche senza il Cuore, e senza limiti.
+export const MAGIC = ['scintilla', 'sonno', 'cura', 'velo'];
+export interface HeartLimits {
+  bans?: string[];       // abilita' che non si possono usare
+  maxBodyDef?: number;   // armatura sul corpo al massimo di questa Difesa
+  noHelm?: boolean;      // niente copricapo con Difesa
+  noEdge?: boolean;      // niente armi da taglio
+  noRanged?: boolean;    // niente armi a distanza
+  noBody?: boolean;      // niente sul corpo
+}
+export interface HeartDef { name: string; heart: string; needs?: [string, string]; limits: HeartLimits; limitDesc: string }
+export const HEARTS: Record<string, HeartDef> = {
+  guerriero: { name: 'Guerriero', heart: 'Cuore del Guerriero', limits: { bans: MAGIC }, limitDesc: 'Non può usare magie' },
+  mago: { name: 'Mago', heart: 'Cuore del Mago', limits: { maxBodyDef: 1, noHelm: true }, limitDesc: 'Niente armature (corpo oltre Dif 1) né elmi' },
+  sacerdote: { name: 'Sacerdote', heart: 'Cuore del Sacerdote', limits: { noEdge: true }, limitDesc: 'Niente armi da taglio' },
+  ladro: { name: 'Ladro', heart: 'Cuore del Ladro', limits: { maxBodyDef: 2 }, limitDesc: 'Niente armature pesanti (corpo oltre Dif 2)' },
+  saggio: { name: 'Saggio', heart: 'Cuore del Saggio', needs: ['mago', 'sacerdote'], limits: { maxBodyDef: 1, noEdge: true }, limitDesc: 'Niente armature (corpo oltre Dif 1) né armi da taglio' },
+  samurai: { name: 'Samurai', heart: 'Cuore del Samurai', needs: ['guerriero', 'mago'], limits: { noRanged: true, maxBodyDef: 3 }, limitDesc: 'Niente armi a distanza né corazze oltre Dif 3' },
+  paladino: { name: 'Paladino', heart: 'Cuore del Paladino', needs: ['guerriero', 'sacerdote'], limits: { noRanged: true, bans: ['critico', 'trappole'] }, limitDesc: 'Niente armi a distanza, Occhio critico né Fiuto per trappole' },
+  ombra: { name: 'Ombra', heart: "Cuore dell'Ombra", needs: ['guerriero', 'ladro'], limits: { noBody: true, bans: MAGIC }, limitDesc: 'Niente sul corpo e niente magie' },
 };
 export const HEART_PR = 200;
 
@@ -71,10 +86,10 @@ export const ABILITIES: Record<string, AbilityDef> = {
   mago: { name: 'Mago', kind: 'tratto', pr: 200, cost: 4, desc: 'Equipaggiamento da Mago; +2 cariche massime' },
   sacerdote: { name: 'Sacerdote', kind: 'tratto', pr: 200, cost: 4, desc: 'Equipaggiamento da Sacerdote; le cure +3 PV' },
   ladro: { name: 'Ladro', kind: 'tratto', pr: 200, cost: 4, desc: 'Equipaggiamento da Ladro; evita sempre le trappole, +25% oro' },
-  alfiere: { name: 'Alfiere', kind: 'tratto', pr: 200, cost: 4, desc: 'Equipaggiamento da Alfiere; +50% Punti Risonanza' },
+  saggio: { name: 'Saggio', kind: 'tratto', pr: 200, cost: 4, desc: 'Equipaggiamento da Saggio; +50% Punti Risonanza' },
   samurai: { name: 'Samurai', kind: 'tratto', pr: 200, cost: 4, desc: 'Equipaggiamento da Samurai; +10% di critico' },
-  signore: { name: 'Signore', kind: 'tratto', pr: 200, cost: 4, desc: 'Equipaggiamento da Signore; +1 Difesa a tutto il party' },
-  ninja: { name: 'Ninja', kind: 'tratto', pr: 200, cost: 4, desc: 'Equipaggiamento da Ninja; a mani nude 2d4, +3 Difesa senza armatura' },
+  paladino: { name: 'Paladino', kind: 'tratto', pr: 200, cost: 4, desc: 'Equipaggiamento da Paladino; +1 Difesa a tutto il party' },
+  ombra: { name: 'Ombra', kind: 'tratto', pr: 200, cost: 4, desc: 'Equipaggiamento da Ombra; a mani nude 2d4, +3 Difesa senza armatura' },
 };
 
 /** Sinergie: due abilita' attive insieme sullo stesso personaggio sbloccano un effetto in piu'. */
@@ -90,7 +105,8 @@ export const SYNERGIES: Record<string, SynergyDef> = {
 
 export interface ItemDef {
   name: string;
-  slot: Slot;
+  slot: ItemSlot;
+  edge?: boolean;      // arma da taglio
   dmg?: Dice;          // armi
   ranged?: boolean;    // armi a distanza: si usano anche dalla seconda fila
   def?: number;        // protezioni
@@ -102,45 +118,45 @@ export interface ItemDef {
 }
 
 export const ITEMS: Record<string, ItemDef> = {
-  ascia: { name: 'Ascia da minatore', slot: 'arma', dmg: [1, 8, 0], abilities: ['spacca'], price: 60, shop: true },
-  spada: { name: 'Spada corta', slot: 'arma', dmg: [1, 6, 1], abilities: ['doppio'], price: 60, shop: true },
-  pugnale: { name: 'Pugnale ricurvo', slot: 'arma', dmg: [1, 4, 1], atk: 1, abilities: ['mirato', 'critico'], price: 70, shop: true },
+  ascia: { name: 'Ascia da minatore', slot: 'arma', edge: true, dmg: [1, 8, 0], abilities: ['spacca'], price: 60, shop: true },
+  spada: { name: 'Spada corta', slot: 'arma', edge: true, dmg: [1, 6, 1], abilities: ['doppio'], price: 60, shop: true },
+  pugnale: { name: 'Pugnale ricurvo', slot: 'arma', edge: true, dmg: [1, 4, 1], atk: 1, abilities: ['mirato', 'critico'], price: 70, shop: true },
   mazza: { name: 'Mazza votiva', slot: 'arma', dmg: [1, 6, 0], abilities: ['cura', 'devozione'], price: 70, shop: true },
   bastone: { name: 'Bastone di brace', slot: 'arma', dmg: [1, 4, 0], abilities: ['scintilla', 'risparmio'], price: 70, shop: true },
   fionda: { name: 'Fionda', slot: 'arma', dmg: [1, 4, 0], ranged: true, abilities: ['tiratore'], price: 40, shop: true },
   arco: { name: 'Arco corto', slot: 'arma', dmg: [1, 6, 0], ranged: true, abilities: ['mirato'], price: 110, shop: true },
-  lama: { name: 'Lama del Pozzo', slot: 'arma', dmg: [1, 8, 2], abilities: ['rapido', 'doppio'], price: 300 },
+  lama: { name: 'Lama del Pozzo', slot: 'arma', edge: true, dmg: [1, 8, 2], abilities: ['rapido', 'doppio'], price: 300 },
   cuoio: { name: 'Cotta di cuoio', slot: 'corpo', def: 2, abilities: ['robusto'], price: 50, shop: true },
   giaco: { name: 'Giaco leggero', slot: 'corpo', def: 1, abilities: ['trappole'], price: 40, shop: true },
   tunica: { name: 'Tunica del pellegrino', slot: 'corpo', def: 1, abilities: ['velo'], price: 80, shop: true },
   mantello: { name: 'Mantello grigio', slot: 'corpo', def: 1, abilities: [], price: 20, shop: true },
   elmo: { name: 'Elmo di ferro', slot: 'testa', def: 1, abilities: ['pelle'], price: 90, shop: true },
   cappuccio: { name: 'Cappuccio di feltro', slot: 'testa', abilities: ['veglia'], price: 50, shop: true },
-  ciondolo: { name: 'Ciondolo di falena', slot: 'acc', abilities: ['sonno', 'veglia'], price: 90, shop: true },
-  anello: { name: 'Anello di brace', slot: 'acc', abilities: ['fiamma'], price: 110, shop: true },
-  guanti: { name: 'Guanti del minatore', slot: 'acc', atk: 1, abilities: ['precisione'], price: 70, shop: true },
-  lanterna: { name: 'Lanterna cieca', slot: 'acc', abilities: ['trappole'], price: 40, shop: true },
+  ciondolo: { name: 'Ciondolo di falena', slot: 'vestigia', abilities: ['sonno', 'veglia'], price: 90, shop: true },
+  anello: { name: 'Anello di brace', slot: 'vestigia', abilities: ['fiamma'], price: 110, shop: true },
+  guanti: { name: 'Guanti del minatore', slot: 'vestigia', atk: 1, abilities: ['precisione'], price: 70, shop: true },
+  lanterna: { name: 'Lanterna cieca', slot: 'vestigia', abilities: ['trappole'], price: 40, shop: true },
   // equipaggiamento di classe
-  spadone: { name: 'Spadone', slot: 'arma', dmg: [2, 6, 0], abilities: ['spacca', 'rapido'], price: 220, shop: true, req: 'guerriero' },
+  spadone: { name: 'Spadone', slot: 'arma', edge: true, dmg: [2, 6, 0], abilities: ['spacca', 'rapido'], price: 220, shop: true, req: 'guerriero' },
   piastre: { name: 'Corazza a piastre', slot: 'corpo', def: 4, abilities: ['pelle', 'robusto'], price: 240, shop: true, req: 'guerriero' },
   verga: { name: 'Verga di cristallo', slot: 'arma', dmg: [1, 4, 0], abilities: ['scintilla', 'fiamma'], price: 200, shop: true, req: 'mago' },
   veste: { name: 'Veste stellata', slot: 'corpo', def: 1, abilities: ['risparmio', 'sonno'], price: 200, shop: true, req: 'mago' },
   martello: { name: 'Martello consacrato', slot: 'arma', dmg: [1, 8, 0], abilities: ['cura', 'velo'], price: 200, shop: true, req: 'sacerdote' },
   mitra: { name: "Mitra d'argento", slot: 'testa', def: 1, abilities: ['devozione', 'veglia'], price: 160, shop: true, req: 'sacerdote' },
-  stiletti: { name: 'Stiletti gemelli', slot: 'arma', dmg: [1, 4, 2], atk: 2, abilities: ['doppio', 'critico'], price: 200, shop: true, req: 'ladro' },
+  stiletti: { name: 'Stiletti gemelli', slot: 'arma', edge: true, dmg: [1, 4, 2], atk: 2, abilities: ['doppio', 'critico'], price: 200, shop: true, req: 'ladro' },
   ombra: { name: "Mantello d'ombra", slot: 'corpo', def: 2, abilities: ['trappole', 'mirato'], price: 160, shop: true, req: 'ladro' },
-  scettro: { name: "Scettro dell'Alfiere", slot: 'arma', dmg: [1, 6, 0], abilities: ['sonno', 'cura'], price: 220, shop: true, req: 'alfiere' },
-  sapere: { name: 'Anello del sapere', slot: 'acc', atk: 1, abilities: ['precisione', 'risparmio'], price: 180, shop: true, req: 'alfiere' },
-  katana: { name: 'Lama curva', slot: 'arma', dmg: [1, 10, 0], abilities: ['mirato', 'critico'], price: 240, shop: true, req: 'samurai' },
+  scettro: { name: 'Scettro del Saggio', slot: 'arma', dmg: [1, 6, 0], abilities: ['sonno', 'cura'], price: 220, shop: true, req: 'saggio' },
+  sapere: { name: 'Anello del sapere', slot: 'vestigia', atk: 1, abilities: ['precisione', 'risparmio'], price: 180, shop: true, req: 'saggio' },
+  katana: { name: 'Lama curva', slot: 'arma', edge: true, dmg: [1, 10, 0], abilities: ['mirato', 'critico'], price: 240, shop: true, req: 'samurai' },
   kabuto: { name: 'Elmo a corna', slot: 'testa', def: 2, abilities: ['veglia', 'pelle'], price: 180, shop: true, req: 'samurai' },
-  regale: { name: 'Spada regale', slot: 'arma', dmg: [1, 8, 1], abilities: ['doppio', 'cura'], price: 240, shop: true, req: 'signore' },
-  usbergo: { name: 'Usbergo del Signore', slot: 'corpo', def: 3, abilities: ['velo', 'robusto'], price: 240, shop: true, req: 'signore' },
-  stelle: { name: 'Stelle da lancio', slot: 'arma', dmg: [1, 6, 0], ranged: true, abilities: ['mirato', 'tiratore'], price: 180, shop: true, req: 'ninja' },
-  fascia: { name: 'Fascia nera', slot: 'testa', abilities: ['rapido', 'veglia'], price: 200, shop: true, req: 'ninja' },
+  regale: { name: 'Spada regale', slot: 'arma', edge: true, dmg: [1, 8, 1], abilities: ['doppio', 'cura'], price: 240, shop: true, req: 'paladino' },
+  usbergo: { name: 'Usbergo del Paladino', slot: 'corpo', def: 3, abilities: ['velo', 'robusto'], price: 240, shop: true, req: 'paladino' },
+  stelle: { name: 'Stelle da lancio', slot: 'arma', dmg: [1, 6, 0], ranged: true, abilities: ['mirato', 'tiratore'], price: 180, shop: true, req: 'ombra' },
+  fascia: { name: 'Fascia nera', slot: 'testa', abilities: ['rapido', 'veglia'], price: 200, shop: true, req: 'ombra' },
 };
 // i Cuori: si trovano (il Custode ne lascia uno) o si comprano a caro prezzo
 for (const [id, h] of Object.entries(HEARTS)) {
-  ITEMS[`cuore_${id}`] = { name: h.heart, slot: 'cuore', abilities: [id], price: 400, shop: true };
+  ITEMS[`cuore_${id}`] = { name: h.heart, slot: 'vestigia', abilities: [id], price: h.needs ? 600 : 400, shop: true };
 }
 
 export interface Character {
@@ -169,16 +185,16 @@ export function makeParty(): Character[] {
     name, race, level: 1, xp: 0, hp, maxHp: hp,
     stats: { for: s[0], des: s[1], tem: s[2], men: s[3], spi: s[4], fort: s[5] },
     charges: 0, status: 'ok',
-    equip: { arma: eq.arma ?? null, corpo: eq.corpo ?? null, testa: eq.testa ?? null, acc: eq.acc ?? null, cuore: null },
+    equip: { arma: eq.arma ?? null, corpo: eq.corpo ?? null, testa: eq.testa ?? null, v1: eq.v1 ?? null, v2: eq.v2 ?? null },
     pr: {}, mastered: [], traits,
   });
   return [
     c('Brann', 'Ferrigno', 13, [16, 10, 16, 7, 9, 9], { arma: 'ascia', corpo: 'cuoio' }, ['robusto']),
     c('Ilsa', 'Umana', 11, [15, 12, 13, 10, 10, 11], { arma: 'spada', corpo: 'cuoio' }, ['robusto']),
-    c('Corvo', 'Lucigno', 8, [10, 17, 10, 11, 9, 16], { arma: 'pugnale', corpo: 'giaco', acc: 'lanterna' }, ['critico']),
+    c('Corvo', 'Lucigno', 8, [10, 17, 10, 11, 9, 16], { arma: 'pugnale', corpo: 'giaco', v1: 'lanterna' }, ['critico']),
     c('Odo', 'Cineride', 9, [12, 9, 12, 10, 16, 8], { arma: 'mazza', corpo: 'tunica' }, ['devozione']),
     c('Maelis', 'Silvana', 6, [8, 13, 8, 17, 11, 10], { arma: 'bastone', corpo: 'mantello' }, ['risparmio']),
-    c('Tessa', 'Silvana', 6, [8, 14, 9, 16, 10, 12], { arma: 'fionda', corpo: 'mantello', acc: 'ciondolo' }, ['tiratore']),
+    c('Tessa', 'Silvana', 6, [8, 14, 9, 16, 10, 12], { arma: 'fionda', corpo: 'mantello', v1: 'ciondolo' }, ['tiratore']),
   ];
 }
 

@@ -56,7 +56,16 @@ function load(): boolean {
     // i salvataggi prima della v3 avevano le classi: non sono compatibili, si ricomincia
     if (!data.v || data.v < 3) { migrated = true; return false; }
     s = { ...newGame(), ...data };
-    for (const c of s.party) c.equip.cuore ??= null; // slot Cuore aggiunto dopo la v3
+    // dalla versione con le Vestigia: accessorio e Cuore diventano Vestigia I e II, classi rinominate
+    const ren = (x: string) => ({ alfiere: 'saggio', ninja: 'ombra', signore: 'paladino', cuore_alfiere: 'cuore_saggio', cuore_ninja: 'cuore_ombra', cuore_signore: 'cuore_paladino' } as Record<string, string>)[x] ?? x;
+    for (const c of s.party) {
+      const e = c.equip as unknown as Record<string, string | null>;
+      if ('acc' in e || 'cuore' in e) { e.v1 = e.acc ?? null; e.v2 = e.cuore ?? null; delete e.acc; delete e.cuore; }
+      for (const k of Object.keys(e)) if (e[k]) e[k] = ren(e[k]!);
+      c.mastered = c.mastered.map(ren); c.traits = c.traits.map(ren);
+      c.pr = Object.fromEntries(Object.entries(c.pr).map(([k, v]) => [ren(k), v]));
+    }
+    s.inv = (s.inv ?? []).map(ren);
     syncSets(); return true;
   } catch { return false; }
 }
@@ -422,7 +431,7 @@ function afterRound(res: 'win' | 'lose' | 'continue') {
   if (combat!.groups.some(g => g.def.ability === 'boss')) {
     s.bossDead = true;
     log("Il Custode crolla. Sotto di lui, una scala scende verso il secondo piano... (prossima versione)", 'gold');
-    const ids = Object.keys(HEARTS);
+    const ids = Object.keys(HEARTS).filter(h => !HEARTS[h].needs); // solo le quattro classi base
     const h = ids[rand(ids.length)];
     s.inv.push(`cuore_${h}`);
     log(`Tra i rottami di ottone pulsa un artefatto: il ${HEARTS[h].heart}! È nello zaino.`, 'magic');

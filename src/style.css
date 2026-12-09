@@ -111,3 +111,4 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .syn.on b { color: var(--gold); }
 .shoprow { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 1px solid #2c2318; padding: 5px 0; }
 .screen .shoprow button { width: auto; white-space: nowrap; margin: 0; }
+.equipbox .bad { color: var(--bad); }

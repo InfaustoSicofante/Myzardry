@@ -1,6 +1,6 @@
 // Schermate di equipaggiamento/abilita' e bottega.
-import { ABILITIES, Character, HEARTS, ITEMS, SLOTS, SLOT_NAMES, SYNERGIES, Slot } from './data';
-import { available, canEquip, charAtk, charDef, enforceGear, maxCharges, maxHp, synergies, toggleTrait, vigor, vigorUsed, weapon } from './rules';
+import { ABILITIES, Character, HEARTS, ITEMS, ITEM_SLOT_NAMES, SLOTS, SLOT_NAMES, SYNERGIES, Slot, itemSlotOf } from './data';
+import { available, charAtk, equipBlockIn, wornHearts, charDef, enforceGear, maxCharges, maxHp, synergies, toggleTrait, vigor, vigorUsed, weapon } from './rules';
 import { sfx } from './audio';
 
 interface PartyState { party: Character[]; inv: string[]; gold: number }
@@ -46,6 +46,8 @@ function itemLine(id: string) {
   if (it.def) bits.push(`Dif +${it.def}`);
   if (it.atk) bits.push(`Att +${it.atk}`);
   if (it.req) bits.push(`serve ${HEARTS[it.req].name}`);
+  const h = id.startsWith('cuore_') ? HEARTS[it.abilities[0]] : null;
+  if (h) bits.push(`limite: ${h.limitDesc.toLowerCase()}${h.needs ? `; richiede ${HEARTS[h.needs[0]].name} e ${HEARTS[h.needs[1]].name} imparati` : ''}`);
   return `${it.name}${bits.length ? ` <span class="dim">(${bits.join(', ')})</span>` : ''}`;
 }
 const teaches = (id: string) => ITEMS[id].abilities.map(a => ABILITIES[a].name).join(', ') || '—';
@@ -68,7 +70,7 @@ export function openEquip(st: PartyState, onClose: () => void) {
     const slots = SLOTS.map(sl => {
       const id = c.equip[sl];
       const pick = picking === sl ? `<div class="pick">
-          ${st.inv.map((x, n) => ({ x, n })).filter(e => ITEMS[e.x].slot === sl).map(e => `<button data-take="${e.n}" ${canEquip(c, e.x) ? '' : 'disabled'}>${itemLine(e.x)}<div class="dim small">insegna: ${teaches(e.x)}</div></button>`).join('') || '<div class="dim small">Nessun oggetto adatto nello zaino.</div>'}
+          ${st.inv.map((x, n) => ({ x, n })).filter(e => ITEMS[e.x].slot === itemSlotOf(sl)).map(e => { const why = equipBlockIn(c, e.x, sl); return `<button data-take="${e.n}" ${why ? 'disabled' : ''}>${itemLine(e.x)}<div class="dim small">insegna: ${teaches(e.x)}${why ? ` · <span class="bad">${why}</span>` : ''}</div></button>`; }).join('') || '<div class="dim small">Nessun oggetto adatto nello zaino.</div>'}
           ${id ? '<button data-take="-1">Togli (metti nello zaino)</button>' : ''}
         </div>` : '';
       return `<div class="slot"><button data-slot="${sl}"><span class="dim">${SLOT_NAMES[sl]}:</span> ${id ? itemLine(id) : '<span class="dim">niente</span>'}</button>${pick}</div>`;
@@ -97,6 +99,7 @@ export function openEquip(st: PartyState, onClose: () => void) {
         <div class="card">
           <div class="sub2">${c.name} · ${c.race} Avventuriero · Liv ${c.level}</div>
           ${slots}
+          ${wornHearts(c).map(h => `<div class="small bad">Limite del ${HEARTS[h].name}: ${HEARTS[h].limitDesc}</div>`).join('')}
           <div class="statline">Attacco ${charAtk(c)} · Difesa ${charDef(c)} · Danno ${dice(w.dmg!)}${w.ranged ? ' (distanza)' : ''}<br>
             PV ${c.hp}/${maxHp(c)} · Cariche ${c.charges}/${maxCharges(c)} · Vigore <b>${vigorUsed(c)}/${vigor(c)}</b></div>
           <div class="sub2" style="margin-top:10px">Zaino del party</div>
@@ -140,7 +143,7 @@ export function openShop(st: PartyState, onClose: () => void) {
   let msg = '';
   const render = () => {
     const stock = Object.entries(ITEMS).filter(([, it]) => it.shop)
-      .sort(([, a], [, b]) => (a.slot === 'cuore' ? 2 : a.req ? 1 : 0) - (b.slot === 'cuore' ? 2 : b.req ? 1 : 0));
+      .sort(([ia, a], [ib, b]) => (ia.startsWith('cuore_') ? 2 : a.req ? 1 : 0) - (ib.startsWith('cuore_') ? 2 : b.req ? 1 : 0));
     const knownBy = (id: string) => {
       const names = st.party.filter(c => ITEMS[id].abilities.length && ITEMS[id].abilities.every(a => c.mastered.includes(a))).map(c => c.name);
       return names.length ? `<div class="small good">già imparato da: ${names.join(', ')}</div>` : '';
@@ -150,7 +153,7 @@ export function openShop(st: PartyState, onClose: () => void) {
       <div class="msg">${msg}</div>
       <div class="ecols two">
         <div class="card"><div class="sub2">In vendita</div>
-          ${stock.map(([id, it]) => `<div class="shoprow"><div>${itemLine(id)} <span class="dim small">· ${SLOT_NAMES[it.slot]}</span>
+          ${stock.map(([id, it]) => `<div class="shoprow"><div>${itemLine(id)} <span class="dim small">· ${ITEM_SLOT_NAMES[it.slot]}</span>
             <div class="small">insegna: ${it.abilities.map(a => `${ABILITIES[a].name}${ABILITIES[a].kind === 'tratto' ? ' (tratto)' : ''}`).join(', ') || '—'}</div>${knownBy(id)}</div>
             <button data-buy="${id}" ${st.gold < it.price ? 'disabled' : ''}>Compra ${it.price}</button></div>`).join('')}
         </div>

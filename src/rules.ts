@@ -1,5 +1,5 @@
 // Regole: dadi, tiri per colpire, livelli, equipaggiamento e abilita'.
-import { ABILITIES, ADVENTURER, Character, Dice, HEARTS, ITEMS, ItemDef, SLOTS, SYNERGIES, statBonus, xpForLevel } from './data';
+import { ABILITIES, ADVENTURER, Character, Dice, HEARTS, ITEMS, ItemDef, SLOTS, SYNERGIES, Slot, itemSlotOf, statBonus, xpForLevel } from './data';
 
 export const rand = (n: number) => Math.floor(Math.random() * n);
 export const roll = ([n, d, b]: Dice) => {
@@ -19,7 +19,17 @@ export const weapon = (c: Character) => (c.equip.arma ? ITEMS[c.equip.arma] : FI
 export function available(c: Character): string[] {
   const set = new Set(c.mastered);
   for (const it of items(c)) for (const a of it.abilities) set.add(a);
-  return [...set];
+  const ban = banned(c);
+  return [...set].filter(a => !ban.has(a));
+}
+/** Cuori indossati nelle Vestigia (id di classe). */
+export const wornHearts = (c: Character) =>
+  (['v1', 'v2'] as Slot[]).map(sl => c.equip[sl]).filter((x): x is string => !!x && x.startsWith('cuore_')).map(x => ITEMS[x].abilities[0]);
+/** Abilita' vietate dai limiti dei Cuori indossati. */
+export function banned(c: Character) {
+  const out = new Set<string>();
+  for (const h of wornHearts(c)) for (const a of HEARTS[h].limits.bans ?? []) out.add(a);
+  return out;
 }
 /** Arti utilizzabili in combattimento. */
 export const arts = (c: Character) => available(c).filter(a => ABILITIES[a].kind === 'arte');
@@ -43,19 +53,50 @@ export const hasSyn = (c: Character, id: string) => synergies(c).includes(id);
 // ---- Cuori e equipaggiamento di classe ----------------------------------------------
 /** Classi a cui il personaggio ha accesso: il Cuore indossato piu' le abilita' di classe attive. */
 export function classAccess(c: Character): Set<string> {
-  const out = new Set<string>();
-  const h = c.equip.cuore ? ITEMS[c.equip.cuore].abilities[0] : null;
-  if (h) out.add(h);
+  const out = new Set<string>(wornHearts(c));
   for (const id of Object.keys(HEARTS)) if (has(c, id)) out.add(id);
   return out;
 }
-export const canEquip = (c: Character, id: string) => !ITEMS[id].req || classAccess(c).has(ITEMS[id].req!);
+/** Perche' un oggetto non si puo' indossare (null = si puo'). hearts = Cuori che resterebbero indossati. */
+export function equipBlock(c: Character, id: string, hearts = wornHearts(c)): string | null {
+  const it = ITEMS[id];
+  if (it.req && !classAccess(c).has(it.req) && !hearts.includes(it.req)) return `serve ${HEARTS[it.req].name}`;
+  const cls = id.startsWith('cuore_') ? it.abilities[0] : null;
+  if (cls) {
+    const nd = HEARTS[cls].needs;
+    if (nd && !nd.every(n => c.mastered.includes(n))) return `bisogna aver imparato ${HEARTS[nd[0]].name} e ${HEARTS[nd[1]].name}`;
+    if (hearts.includes(cls)) return 'già indossato';
+  }
+  for (const h of hearts) {
+    const L = HEARTS[h].limits, why = `limite del ${HEARTS[h].name}`;
+    if (it.slot === 'corpo' && L.noBody) return why;
+    if (it.slot === 'corpo' && L.maxBodyDef !== undefined && (it.def ?? 0) > L.maxBodyDef) return why;
+    if (it.slot === 'testa' && L.noHelm && (it.def ?? 0) > 0) return why;
+    if (it.slot === 'arma' && L.noEdge && it.edge) return why;
+    if (it.slot === 'arma' && L.noRanged && it.ranged) return why;
+  }
+  return null;
+}
+export const canEquip = (c: Character, id: string) => !equipBlock(c, id);
+/** Puo' mettere l'oggetto in quel posto? Considera il Cuore che verrebbe tolto e quello che verrebbe messo. */
+export function equipBlockIn(c: Character, id: string, sl: Slot): string | null {
+  if (ITEMS[id].slot !== itemSlotOf(sl)) return 'posto sbagliato';
+  const old = c.equip[sl];
+  const hearts = wornHearts(c).filter(h => !(old && old === `cuore_${h}`));
+  if (id.startsWith('cuore_')) {
+    const cls = ITEMS[id].abilities[0];
+    const why = equipBlock(c, id, hearts);
+    if (why) return why;
+    hearts.push(cls);
+  }
+  return id.startsWith('cuore_') ? null : equipBlock(c, id, hearts);
+}
 /** Toglie (e mette nello zaino) l'equipaggiamento di classe che il personaggio non puo' piu' usare. */
 export function enforceGear(c: Character, inv: string[]): string[] {
   const out: string[] = [];
   for (const sl of SLOTS) {
     const id = c.equip[sl];
-    if (id && !canEquip(c, id)) { c.equip[sl] = null; inv.push(id); out.push(`${c.name} non può più usare ${ITEMS[id].name}: torna nello zaino.`); }
+    if (id && !id.startsWith('cuore_') && !canEquip(c, id)) { c.equip[sl] = null; inv.push(id); out.push(`${c.name} non può più usare ${ITEMS[id].name}: torna nello zaino.`); }
   }
   return out;
 }
@@ -71,7 +112,7 @@ export function toggleTrait(c: Character, id: string) {
 /** Distribuisce i Punti Risonanza alle abilita' degli oggetti indossati. Restituisce le righe da mostrare. */
 export function gainPR(c: Character, amount: number): string[] {
   const out: string[] = [];
-  if (has(c, 'alfiere')) amount = Math.floor(amount * 1.5);
+  if (has(c, 'saggio')) amount = Math.floor(amount * 1.5);
   for (const it of items(c)) for (const a of it.abilities) {
     if (c.mastered.includes(a)) continue;
     c.pr[a] = (c.pr[a] ?? 0) + amount;
@@ -88,7 +129,7 @@ export function charAtk(c: Character) {
   return Math.floor(ADVENTURER.atkPerLevel * c.level) + statBonus(c.stats.des) + 1 + gear + (has(c, 'precisione') ? 1 : 0);
 }
 export function charDef(c: Character, bonus = 0) {
-  const ninja = has(c, 'ninja') && !c.equip.corpo ? 3 : 0;
+  const ninja = has(c, 'ombra') && !c.equip.corpo ? 3 : 0;
   return ADVENTURER.baseDef + items(c).reduce((t, it) => t + (it.def ?? 0), 0) + statBonus(c.stats.des) + ninja + bonus;
 }
 export function hitChance(atk: number, def: number) {
@@ -96,7 +137,7 @@ export function hitChance(atk: number, def: number) {
 }
 export function meleeDamage(c: Character) {
   const w = weapon(c);
-  const base = !c.equip.arma && has(c, 'ninja') ? roll([2, 4, 0]) : roll(w.dmg!);
+  const base = !c.equip.arma && has(c, 'ombra') ? roll([2, 4, 0]) : roll(w.dmg!);
   return Math.max(1, base + statBonus(c.stats.for) + (w.ranged && has(c, 'tiratore') ? 2 : 0) + (!w.ranged && has(c, 'guerriero') ? 2 : 0));
 }
 /** Probabilita' di critico: Occhio critico e/o Samurai. */

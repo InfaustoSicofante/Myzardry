@@ -232,7 +232,7 @@ export class Combat {
       const ti = front[rand(front.length)];
       const t = this.party[ti];
       if (!alive(t)) continue;
-      const lord = this.party.some(p => alive(p) && has(p, 'signore')) ? 1 : 0;
+      const lord = this.party.some(p => alive(p) && has(p, 'paladino')) ? 1 : 0;
       const def = charDef(t, this.veil + lord + (t.status === 'sleep' ? -4 : 0));
       sfx('swing', 0.8);
       if (chance(hitChance(g.def.atk, def))) {
