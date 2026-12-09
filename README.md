@@ -20,6 +20,8 @@ W/S avanti e indietro, A/D passo laterale, Q/E ruota, M mappa, I equipaggiamento
 
 Tutti i personaggi sono Avventurieri. Le abilità vengono dagli oggetti (`src/data.ts`, ITEMS e ABILITIES): si usano finché l'oggetto è indossato e si imparano per sempre accumulando Punti Risonanza dopo le vittorie. Le arti costano cariche, i tratti costano Vigore (3 + livello). Coppie di abilità attive insieme danno sinergie (SYNERGIES).
 
+Gli otto Cuori di classe (HEARTS, slot Cuore) danno accesso all'equipaggiamento riservato a quella classe (campo `req` degli oggetti) e insegnano l'abilità omonima (200 PR, 4 Vigore), che imparata dà lo stesso accesso anche senza il Cuore.
+
 ## Download per Windows
 
 Ogni push su `main` produce lo zip nella scheda Actions; ogni tag `v*` lo pubblica anche nelle Releases.

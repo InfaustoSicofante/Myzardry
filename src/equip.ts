@@ -1,6 +1,6 @@
 // Schermate di equipaggiamento/abilita' e bottega.
-import { ABILITIES, Character, ITEMS, SLOTS, SLOT_NAMES, SYNERGIES, Slot } from './data';
-import { available, charAtk, charDef, maxCharges, maxHp, synergies, toggleTrait, vigor, vigorUsed, weapon } from './rules';
+import { ABILITIES, Character, HEARTS, ITEMS, SLOTS, SLOT_NAMES, SYNERGIES, Slot } from './data';
+import { available, canEquip, charAtk, charDef, enforceGear, maxCharges, maxHp, synergies, toggleTrait, vigor, vigorUsed, weapon } from './rules';
 import { sfx } from './audio';
 
 interface PartyState { party: Character[]; inv: string[]; gold: number }
@@ -45,6 +45,7 @@ function itemLine(id: string) {
   if (it.dmg) bits.push(`${dice(it.dmg)}${it.ranged ? ', a distanza' : ''}`);
   if (it.def) bits.push(`Dif +${it.def}`);
   if (it.atk) bits.push(`Att +${it.atk}`);
+  if (it.req) bits.push(`serve ${HEARTS[it.req].name}`);
   return `${it.name}${bits.length ? ` <span class="dim">(${bits.join(', ')})</span>` : ''}`;
 }
 const teaches = (id: string) => ITEMS[id].abilities.map(a => ABILITIES[a].name).join(', ') || '—';
@@ -53,6 +54,7 @@ const teaches = (id: string) => ITEMS[id].abilities.map(a => ABILITIES[a].name).
 export function openEquip(st: PartyState, onClose: () => void) {
   let who = 0;
   let picking: Slot | null = null;
+  let notes: string[] = [];
   const el = overlay();
   el.classList.remove('hidden');
 
@@ -66,7 +68,7 @@ export function openEquip(st: PartyState, onClose: () => void) {
     const slots = SLOTS.map(sl => {
       const id = c.equip[sl];
       const pick = picking === sl ? `<div class="pick">
-          ${st.inv.map((x, n) => ({ x, n })).filter(e => ITEMS[e.x].slot === sl).map(e => `<button data-take="${e.n}">${itemLine(e.x)}<div class="dim small">insegna: ${teaches(e.x)}</div></button>`).join('') || '<div class="dim small">Nessun oggetto adatto nello zaino.</div>'}
+          ${st.inv.map((x, n) => ({ x, n })).filter(e => ITEMS[e.x].slot === sl).map(e => `<button data-take="${e.n}" ${canEquip(c, e.x) ? '' : 'disabled'}>${itemLine(e.x)}<div class="dim small">insegna: ${teaches(e.x)}</div></button>`).join('') || '<div class="dim small">Nessun oggetto adatto nello zaino.</div>'}
           ${id ? '<button data-take="-1">Togli (metti nello zaino)</button>' : ''}
         </div>` : '';
       return `<div class="slot"><button data-slot="${sl}"><span class="dim">${SLOT_NAMES[sl]}:</span> ${id ? itemLine(id) : '<span class="dim">niente</span>'}</button>${pick}</div>`;
@@ -90,6 +92,7 @@ export function openEquip(st: PartyState, onClose: () => void) {
     el.innerHTML = `<div class="equipbox">
       <div class="ehead"><h2>Equipaggiamento e abilità</h2><span class="gold">Oro: ${st.gold}</span><button id="eq-close"><kbd>Esc</kbd>Chiudi</button></div>
       <div class="tabs">${tabs}</div>
+      ${notes.length ? `<div class="msg">${notes.join('<br>')}</div>` : ''}
       <div class="ecols">
         <div class="card">
           <div class="sub2">${c.name} · ${c.race} Avventuriero · Liv ${c.level}</div>
@@ -105,7 +108,7 @@ export function openEquip(st: PartyState, onClose: () => void) {
         <div class="card"><div class="sub2">Sinergie</div>${syns}</div>
       </div></div>`;
 
-    el.querySelectorAll<HTMLElement>('[data-who]').forEach(b => (b.onclick = () => { who = +b.dataset.who!; picking = null; sfx('menu', 0.5); render(); }));
+    el.querySelectorAll<HTMLElement>('[data-who]').forEach(b => (b.onclick = () => { who = +b.dataset.who!; picking = null; notes = []; sfx('menu', 0.5); render(); }));
     el.querySelectorAll<HTMLElement>('[data-slot]').forEach(b => (b.onclick = () => { const sl = b.dataset.slot as Slot; picking = picking === sl ? null : sl; render(); }));
     el.querySelectorAll<HTMLElement>('[data-take]').forEach(b => (b.onclick = () => {
       const n = +b.dataset.take!;
@@ -113,12 +116,14 @@ export function openEquip(st: PartyState, onClose: () => void) {
       const old = c.equip[sl];
       if (n >= 0) { c.equip[sl] = st.inv[n]; st.inv.splice(n, 1); } else c.equip[sl] = null;
       if (old) st.inv.push(old);
+      notes = enforceGear(c, st.inv);
       picking = null; sfx(sl === 'arma' ? 'swing' : 'chest', 0.7);
       c.hp = Math.min(c.hp, maxHp(c));
       render();
     }));
     el.querySelectorAll<HTMLElement>('[data-trait]').forEach(b => (b.onclick = () => {
       if (!toggleTrait(c, b.dataset.trait!)) { b.textContent = 'Vigore insufficiente'; sfx('bump', 0.6); return; }
+      notes = enforceGear(c, st.inv);
       c.hp = Math.min(c.hp, maxHp(c));
       sfx('menu', 0.6); render();
     }));
@@ -134,7 +139,8 @@ export function openShop(st: PartyState, onClose: () => void) {
   el.classList.remove('hidden');
   let msg = '';
   const render = () => {
-    const stock = Object.entries(ITEMS).filter(([, it]) => it.shop);
+    const stock = Object.entries(ITEMS).filter(([, it]) => it.shop)
+      .sort(([, a], [, b]) => (a.slot === 'cuore' ? 2 : a.req ? 1 : 0) - (b.slot === 'cuore' ? 2 : b.req ? 1 : 0));
     const knownBy = (id: string) => {
       const names = st.party.filter(c => ITEMS[id].abilities.length && ITEMS[id].abilities.every(a => c.mastered.includes(a))).map(c => c.name);
       return names.length ? `<div class="small good">già imparato da: ${names.join(', ')}</div>` : '';

@@ -15,9 +15,25 @@ export const STAT_NAMES: Record<StatKey, string> = {
 // usare; dopo abbastanza Punti Risonanza (PR) guadagnati in battaglia diventa propria per sempre.
 export const ADVENTURER = { name: 'Avventuriero', hitDie: 8, baseDef: 2, atkPerLevel: 0.75 };
 
-export type Slot = 'arma' | 'corpo' | 'testa' | 'acc';
-export const SLOT_NAMES: Record<Slot, string> = { arma: 'Arma', corpo: 'Corpo', testa: 'Testa', acc: 'Accessorio' };
-export const SLOTS: Slot[] = ['arma', 'corpo', 'testa', 'acc'];
+export type Slot = 'arma' | 'corpo' | 'testa' | 'acc' | 'cuore';
+export const SLOT_NAMES: Record<Slot, string> = { arma: 'Arma', corpo: 'Corpo', testa: 'Testa', acc: 'Accessorio', cuore: 'Cuore' };
+export const SLOTS: Slot[] = ['arma', 'corpo', 'testa', 'acc', 'cuore'];
+
+// ---- Cuori delle classi ------------------------------------------------------
+// Otto artefatti, uno per ogni classe classica del genere. Chi indossa un Cuore puo' usare
+// l'equipaggiamento riservato a quella classe e ottiene l'abilita' omonima (un tratto).
+// Imparata per sempre (costa molti PR), l'abilita' da' accesso a quell'equipaggiamento anche senza il Cuore.
+export const HEARTS: Record<string, { name: string; heart: string }> = {
+  guerriero: { name: 'Guerriero', heart: 'Cuore del Guerriero' },
+  mago: { name: 'Mago', heart: 'Cuore del Mago' },
+  sacerdote: { name: 'Sacerdote', heart: 'Cuore del Sacerdote' },
+  ladro: { name: 'Ladro', heart: 'Cuore del Ladro' },
+  alfiere: { name: 'Alfiere', heart: "Cuore dell'Alfiere" },
+  samurai: { name: 'Samurai', heart: 'Cuore del Samurai' },
+  signore: { name: 'Signore', heart: 'Cuore del Signore' },
+  ninja: { name: 'Ninja', heart: 'Cuore del Ninja' },
+};
+export const HEART_PR = 200;
 
 export type AbilityKind = 'arte' | 'tratto';
 export interface AbilityDef {
@@ -50,6 +66,15 @@ export const ABILITIES: Record<string, AbilityDef> = {
   tiratore: { name: 'Tiratore', kind: 'tratto', pr: 25, cost: 2, desc: '+2 danni con armi a distanza' },
   rapido: { name: 'Colpo rapido', kind: 'tratto', pr: 60, cost: 4, desc: 'Attacca due volte con l\'attacco normale' },
   pelle: { name: 'Pelle dura', kind: 'tratto', pr: 35, cost: 3, desc: 'Subisce 1 danno in meno dai colpi (minimo 1)' },
+  // abilita' di classe, date dai Cuori: costano 4 Vigore e 200 PR
+  guerriero: { name: 'Guerriero', kind: 'tratto', pr: 200, cost: 4, desc: 'Equipaggiamento da Guerriero; +2 danni in mischia' },
+  mago: { name: 'Mago', kind: 'tratto', pr: 200, cost: 4, desc: 'Equipaggiamento da Mago; +2 cariche massime' },
+  sacerdote: { name: 'Sacerdote', kind: 'tratto', pr: 200, cost: 4, desc: 'Equipaggiamento da Sacerdote; le cure +3 PV' },
+  ladro: { name: 'Ladro', kind: 'tratto', pr: 200, cost: 4, desc: 'Equipaggiamento da Ladro; evita sempre le trappole, +25% oro' },
+  alfiere: { name: 'Alfiere', kind: 'tratto', pr: 200, cost: 4, desc: 'Equipaggiamento da Alfiere; +50% Punti Risonanza' },
+  samurai: { name: 'Samurai', kind: 'tratto', pr: 200, cost: 4, desc: 'Equipaggiamento da Samurai; +10% di critico' },
+  signore: { name: 'Signore', kind: 'tratto', pr: 200, cost: 4, desc: 'Equipaggiamento da Signore; +1 Difesa a tutto il party' },
+  ninja: { name: 'Ninja', kind: 'tratto', pr: 200, cost: 4, desc: 'Equipaggiamento da Ninja; a mani nude 2d4, +3 Difesa senza armatura' },
 };
 
 /** Sinergie: due abilita' attive insieme sullo stesso personaggio sbloccano un effetto in piu'. */
@@ -73,6 +98,7 @@ export interface ItemDef {
   abilities: string[];
   price: number;       // prezzo in bottega (si rivende a meta')
   shop?: boolean;
+  req?: string;        // classe richiesta: serve il suo Cuore o l'abilita' di classe attiva
 }
 
 export const ITEMS: Record<string, ItemDef> = {
@@ -94,7 +120,28 @@ export const ITEMS: Record<string, ItemDef> = {
   anello: { name: 'Anello di brace', slot: 'acc', abilities: ['fiamma'], price: 110, shop: true },
   guanti: { name: 'Guanti del minatore', slot: 'acc', atk: 1, abilities: ['precisione'], price: 70, shop: true },
   lanterna: { name: 'Lanterna cieca', slot: 'acc', abilities: ['trappole'], price: 40, shop: true },
+  // equipaggiamento di classe
+  spadone: { name: 'Spadone', slot: 'arma', dmg: [2, 6, 0], abilities: ['spacca', 'rapido'], price: 220, shop: true, req: 'guerriero' },
+  piastre: { name: 'Corazza a piastre', slot: 'corpo', def: 4, abilities: ['pelle', 'robusto'], price: 240, shop: true, req: 'guerriero' },
+  verga: { name: 'Verga di cristallo', slot: 'arma', dmg: [1, 4, 0], abilities: ['scintilla', 'fiamma'], price: 200, shop: true, req: 'mago' },
+  veste: { name: 'Veste stellata', slot: 'corpo', def: 1, abilities: ['risparmio', 'sonno'], price: 200, shop: true, req: 'mago' },
+  martello: { name: 'Martello consacrato', slot: 'arma', dmg: [1, 8, 0], abilities: ['cura', 'velo'], price: 200, shop: true, req: 'sacerdote' },
+  mitra: { name: "Mitra d'argento", slot: 'testa', def: 1, abilities: ['devozione', 'veglia'], price: 160, shop: true, req: 'sacerdote' },
+  stiletti: { name: 'Stiletti gemelli', slot: 'arma', dmg: [1, 4, 2], atk: 2, abilities: ['doppio', 'critico'], price: 200, shop: true, req: 'ladro' },
+  ombra: { name: "Mantello d'ombra", slot: 'corpo', def: 2, abilities: ['trappole', 'mirato'], price: 160, shop: true, req: 'ladro' },
+  scettro: { name: "Scettro dell'Alfiere", slot: 'arma', dmg: [1, 6, 0], abilities: ['sonno', 'cura'], price: 220, shop: true, req: 'alfiere' },
+  sapere: { name: 'Anello del sapere', slot: 'acc', atk: 1, abilities: ['precisione', 'risparmio'], price: 180, shop: true, req: 'alfiere' },
+  katana: { name: 'Lama curva', slot: 'arma', dmg: [1, 10, 0], abilities: ['mirato', 'critico'], price: 240, shop: true, req: 'samurai' },
+  kabuto: { name: 'Elmo a corna', slot: 'testa', def: 2, abilities: ['veglia', 'pelle'], price: 180, shop: true, req: 'samurai' },
+  regale: { name: 'Spada regale', slot: 'arma', dmg: [1, 8, 1], abilities: ['doppio', 'cura'], price: 240, shop: true, req: 'signore' },
+  usbergo: { name: 'Usbergo del Signore', slot: 'corpo', def: 3, abilities: ['velo', 'robusto'], price: 240, shop: true, req: 'signore' },
+  stelle: { name: 'Stelle da lancio', slot: 'arma', dmg: [1, 6, 0], ranged: true, abilities: ['mirato', 'tiratore'], price: 180, shop: true, req: 'ninja' },
+  fascia: { name: 'Fascia nera', slot: 'testa', abilities: ['rapido', 'veglia'], price: 200, shop: true, req: 'ninja' },
 };
+// i Cuori: si trovano (il Custode ne lascia uno) o si comprano a caro prezzo
+for (const [id, h] of Object.entries(HEARTS)) {
+  ITEMS[`cuore_${id}`] = { name: h.heart, slot: 'cuore', abilities: [id], price: 400, shop: true };
+}
 
 export interface Character {
   name: string;
@@ -122,7 +169,7 @@ export function makeParty(): Character[] {
     name, race, level: 1, xp: 0, hp, maxHp: hp,
     stats: { for: s[0], des: s[1], tem: s[2], men: s[3], spi: s[4], fort: s[5] },
     charges: 0, status: 'ok',
-    equip: { arma: eq.arma ?? null, corpo: eq.corpo ?? null, testa: eq.testa ?? null, acc: eq.acc ?? null },
+    equip: { arma: eq.arma ?? null, corpo: eq.corpo ?? null, testa: eq.testa ?? null, acc: eq.acc ?? null, cuore: null },
     pr: {}, mastered: [], traits,
   });
   return [

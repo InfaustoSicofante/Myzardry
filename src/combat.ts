@@ -1,7 +1,7 @@
 // Combattimento a round: il giocatore sceglie le azioni, poi tutti agiscono per iniziativa.
 import { sfx } from './audio';
 import { ABILITIES, Character, MONSTERS, MonsterDef, statBonus } from './data';
-import { alive, canAct, canStrike, chance, charAtk, charDef, clamp, frontRow, has, hasSyn, hitChance, maxHp, meleeDamage, rand, roll } from './rules';
+import { alive, canAct, canStrike, chance, charAtk, critChance, charDef, clamp, frontRow, has, hasSyn, hitChance, maxHp, meleeDamage, rand, roll } from './rules';
 
 export interface MonsterInst { hp: number; maxHp: number; asleep: boolean }
 export interface Group { def: MonsterDef; mons: MonsterInst[] }
@@ -126,7 +126,7 @@ export class Combat {
       sfx('miss', 0.8, 0.08); this.h.log(`${c.name} manca il colpo.`, 'dim'); return false;
     }
     let dmg = Math.ceil(meleeDamage(c) * mult);
-    const crit = has(c, 'critico') && chance(10 + statBonus(c.stats.fort) * 3);
+    const crit = chance(critChance(c));
     if (crit) dmg *= hasSyn(c, 'manoferma') ? 3 : 2;
     sfx(crit ? 'crit' : 'hit', 1, 0.08);
     m.hp -= dmg; m.asleep = false;
@@ -189,6 +189,7 @@ export class Combat {
       sfx('heal');
       let heal = roll([1, 8, 2 + Math.max(0, statBonus(c.stats.spi))]);
       if (has(c, 'devozione')) heal = Math.floor(heal * 1.5);
+      if (has(c, 'sacerdote')) heal += 3;
       if (hasSyn(c, 'pellegrino')) { heal += 2; if (t.status === 'sleep') t.status = 'ok'; }
       t.hp = Math.min(maxHp(t), t.hp + heal);
       this.h.log(`${t.name} recupera ${heal} PV.`, 'good');
@@ -231,7 +232,8 @@ export class Combat {
       const ti = front[rand(front.length)];
       const t = this.party[ti];
       if (!alive(t)) continue;
-      const def = charDef(t, this.veil + (t.status === 'sleep' ? -4 : 0));
+      const lord = this.party.some(p => alive(p) && has(p, 'signore')) ? 1 : 0;
+      const def = charDef(t, this.veil + lord + (t.status === 'sleep' ? -4 : 0));
       sfx('swing', 0.8);
       if (chance(hitChance(g.def.atk, def))) {
         let dmg = roll(g.def.dmg);

@@ -1,5 +1,5 @@
 // Abissi di Morvane – prototipo v0.1
-import { ABILITIES, ADVENTURER, Character, FLOOR1, ITEMS, MONSTERS, RANDOM_TABLE, START, makeParty, xpForLevel } from './data';
+import { ABILITIES, ADVENTURER, Character, FLOOR1, HEARTS, ITEMS, MONSTERS, RANDOM_TABLE, START, makeParty, xpForLevel } from './data';
 import { openEquip, openShop } from './equip';
 import { DIRS, DungeonView } from './renderer';
 import { allowsDiagonal, canMove, diagSegments, isDiag, wallSegments } from './grid';
@@ -55,7 +55,9 @@ function load(): boolean {
     const data = JSON.parse(raw);
     // i salvataggi prima della v3 avevano le classi: non sono compatibili, si ricomincia
     if (!data.v || data.v < 3) { migrated = true; return false; }
-    s = { ...newGame(), ...data }; syncSets(); return true;
+    s = { ...newGame(), ...data };
+    for (const c of s.party) c.equip.cuore ??= null; // slot Cuore aggiunto dopo la v3
+    syncSets(); return true;
   } catch { return false; }
 }
 
@@ -211,8 +213,9 @@ async function cellEvent(ch: string, k: string) {
   stepsSinceFight++;
   if (ch === 'T' && !sets.traps.has(k)) {
     sets.traps.add(k);
-    const thief = s.party.find(c => has(c, 'trappole') && canAct(c));
-    if (thief && chance(45 + (thief.stats.des - 10) * 5)) { sfx('trap', 0.6); log(`${thief.name} nota una piastra a pressione e la evita.`, 'good'); }
+    const master = s.party.find(c => has(c, 'ladro') && canAct(c));
+    const thief = master ?? s.party.find(c => has(c, 'trappole') && canAct(c));
+    if (thief && (master || chance(45 + (thief.stats.des - 10) * 5))) { sfx('trap', 0.6); log(`${thief.name} nota una piastra a pressione e la evita.`, 'good'); }
     else {
       sfx('trap'); sfx('boulder', 1, 0.35); sfx('phit', 0.8, 0.5);
       log('Scatta una trappola: spuntoni dal pavimento!', 'bad'); view.hit();
@@ -401,8 +404,10 @@ async function flee() {
 function afterRound(res: 'win' | 'lose' | 'continue') {
   if (res === 'continue') { beginRound(); return; }
   if (res === 'lose') { endCombat(false); gameOver(); return; }
-  const { xp, gold, pr } = combat!.rewards();
+  const r = combat!.rewards();
+  const { xp, pr } = r;
   const living = s.party.filter(alive);
+  const gold = living.some(c => has(c, 'ladro')) ? Math.floor(r.gold * 1.25) : r.gold;
   const each = Math.floor(xp / living.length);
   living.forEach(c => (c.xp += each));
   s.gold += gold;
@@ -417,6 +422,10 @@ function afterRound(res: 'win' | 'lose' | 'continue') {
   if (combat!.groups.some(g => g.def.ability === 'boss')) {
     s.bossDead = true;
     log("Il Custode crolla. Sotto di lui, una scala scende verso il secondo piano... (prossima versione)", 'gold');
+    const ids = Object.keys(HEARTS);
+    const h = ids[rand(ids.length)];
+    s.inv.push(`cuore_${h}`);
+    log(`Tra i rottami di ottone pulsa un artefatto: il ${HEARTS[h].heart}! È nello zaino.`, 'magic');
   }
   endCombat(true);
 }

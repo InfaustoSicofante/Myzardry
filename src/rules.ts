@@ -1,5 +1,5 @@
 // Regole: dadi, tiri per colpire, livelli, equipaggiamento e abilita'.
-import { ABILITIES, ADVENTURER, Character, Dice, ITEMS, ItemDef, SLOTS, SYNERGIES, statBonus, xpForLevel } from './data';
+import { ABILITIES, ADVENTURER, Character, Dice, HEARTS, ITEMS, ItemDef, SLOTS, SYNERGIES, statBonus, xpForLevel } from './data';
 
 export const rand = (n: number) => Math.floor(Math.random() * n);
 export const roll = ([n, d, b]: Dice) => {
@@ -40,6 +40,26 @@ export function synergies(c: Character) {
 }
 export const hasSyn = (c: Character, id: string) => synergies(c).includes(id);
 
+// ---- Cuori e equipaggiamento di classe ----------------------------------------------
+/** Classi a cui il personaggio ha accesso: il Cuore indossato piu' le abilita' di classe attive. */
+export function classAccess(c: Character): Set<string> {
+  const out = new Set<string>();
+  const h = c.equip.cuore ? ITEMS[c.equip.cuore].abilities[0] : null;
+  if (h) out.add(h);
+  for (const id of Object.keys(HEARTS)) if (has(c, id)) out.add(id);
+  return out;
+}
+export const canEquip = (c: Character, id: string) => !ITEMS[id].req || classAccess(c).has(ITEMS[id].req!);
+/** Toglie (e mette nello zaino) l'equipaggiamento di classe che il personaggio non puo' piu' usare. */
+export function enforceGear(c: Character, inv: string[]): string[] {
+  const out: string[] = [];
+  for (const sl of SLOTS) {
+    const id = c.equip[sl];
+    if (id && !canEquip(c, id)) { c.equip[sl] = null; inv.push(id); out.push(`${c.name} non può più usare ${ITEMS[id].name}: torna nello zaino.`); }
+  }
+  return out;
+}
+
 /** Accende o spegne un tratto. Restituisce false se non c'e' abbastanza Vigore. */
 export function toggleTrait(c: Character, id: string) {
   if (c.traits.includes(id)) { c.traits = c.traits.filter(t => t !== id); return true; }
@@ -51,6 +71,7 @@ export function toggleTrait(c: Character, id: string) {
 /** Distribuisce i Punti Risonanza alle abilita' degli oggetti indossati. Restituisce le righe da mostrare. */
 export function gainPR(c: Character, amount: number): string[] {
   const out: string[] = [];
+  if (has(c, 'alfiere')) amount = Math.floor(amount * 1.5);
   for (const it of items(c)) for (const a of it.abilities) {
     if (c.mastered.includes(a)) continue;
     c.pr[a] = (c.pr[a] ?? 0) + amount;
@@ -61,20 +82,26 @@ export function gainPR(c: Character, amount: number): string[] {
 
 // ---- Valori derivati ---------------------------------------------------------
 export const maxHp = (c: Character) => Math.floor(c.maxHp * (has(c, 'robusto') ? 1.2 : 1));
-export const maxCharges = (c: Character) => 2 + Math.max(0, statBonus(c.stats.men), statBonus(c.stats.spi)) + Math.floor(c.level / 2);
+export const maxCharges = (c: Character) => 2 + Math.max(0, statBonus(c.stats.men), statBonus(c.stats.spi)) + Math.floor(c.level / 2) + (has(c, 'mago') ? 2 : 0);
 export function charAtk(c: Character) {
   const gear = items(c).reduce((t, it) => t + (it.atk ?? 0), 0);
   return Math.floor(ADVENTURER.atkPerLevel * c.level) + statBonus(c.stats.des) + 1 + gear + (has(c, 'precisione') ? 1 : 0);
 }
 export function charDef(c: Character, bonus = 0) {
-  return ADVENTURER.baseDef + items(c).reduce((t, it) => t + (it.def ?? 0), 0) + statBonus(c.stats.des) + bonus;
+  const ninja = has(c, 'ninja') && !c.equip.corpo ? 3 : 0;
+  return ADVENTURER.baseDef + items(c).reduce((t, it) => t + (it.def ?? 0), 0) + statBonus(c.stats.des) + ninja + bonus;
 }
 export function hitChance(atk: number, def: number) {
   return clamp(62 + (atk - def) * 6, 5, 95);
 }
 export function meleeDamage(c: Character) {
   const w = weapon(c);
-  return Math.max(1, roll(w.dmg!) + statBonus(c.stats.for) + (w.ranged && has(c, 'tiratore') ? 2 : 0));
+  const base = !c.equip.arma && has(c, 'ninja') ? roll([2, 4, 0]) : roll(w.dmg!);
+  return Math.max(1, base + statBonus(c.stats.for) + (w.ranged && has(c, 'tiratore') ? 2 : 0) + (!w.ranged && has(c, 'guerriero') ? 2 : 0));
+}
+/** Probabilita' di critico: Occhio critico e/o Samurai. */
+export function critChance(c: Character) {
+  return (has(c, 'critico') ? 10 + statBonus(c.stats.fort) * 3 : 0) + (has(c, 'samurai') ? 10 : 0);
 }
 
 export const alive = (c: Character) => c.status !== 'dead';
