@@ -37,6 +37,8 @@ interface MapDoc {
   arrive?: Start | null;
   /** Numero del piano in LEVELS (src/levels.ts), se la mappa viene dal gioco. */
   level?: number;
+  /** Nome del piano in LEVELS: i numeri dei piani possono cambiare, il nome identifica la mappa. */
+  levelName?: string;
   /** Righe come sono nei file del gioco, per sapere se ci sono modifiche non salvate. */
   saved?: string;
 }
@@ -746,7 +748,8 @@ function syncLevels() {
     const L = LEVELS[n];
     const src = { rows: L.map.slice(), start: { ...L.start }, arrive: L.arrive ? { ...L.arrive } : null };
     const srcKey = JSON.stringify([src.rows, src.start, src.arrive]);
-    let m = maps.find(m => m.level === n);
+    // prima per nome (i numeri si spostano quando si aggiunge un piano), poi per numero per i salvataggi vecchi
+    let m = maps.find(m => m.levelName === L.name) ?? maps.find(m => m.level === n && !m.levelName && m.name === levelLabel(n));
     if (!m) m = { name: levelLabel(n), level: n, ...src, saved: srcKey };
     else if (m.saved !== srcKey) {
       // il file e' cambiato da fuori: se qui non c'erano modifiche prendo la versione nuova
@@ -754,11 +757,13 @@ function syncLevels() {
       else toast(`${levelLabel(n)}: il file del gioco è cambiato, tengo le tue modifiche (Ricarica dal gioco per scartarle)`);
       m.saved = srcKey;
     }
-    m.name = levelLabel(n);
+    m.name = levelLabel(n); m.level = n; m.levelName = L.name;
     fresh.push(m);
   }
-  maps = [...fresh, ...maps.filter(m => m.level === undefined || !LEVELS[m.level])];
-  maps.forEach(m => { if (m.level !== undefined && !LEVELS[m.level]) delete m.level; });
+  // piani spariti da LEVELS: restano come mappe dell'editor
+  const rest = maps.filter(m => !fresh.includes(m));
+  rest.forEach(m => { delete m.level; delete m.levelName; });
+  maps = [...fresh, ...rest];
   cur = Math.max(0, Math.min(cur, maps.length - 1));
 }
 
