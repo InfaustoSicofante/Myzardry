@@ -1,5 +1,5 @@
 // Regole: dadi, tiri per colpire, livelli, equipaggiamento e abilita'.
-import { ABILITIES, ADVENTURER, Character, Dice, HEARTS, ITEMS, ItemDef, SLOTS, SYNERGIES, Slot, itemSlotOf, statBonus, xpForLevel } from './data';
+import { ABILITIES, ADVENTURER, Character, Dice, HEARTS, ItemDef, RelicBonus, SLOTS, SYNERGIES, Slot, itemDef, itemSlotOf, relicContents, statBonus, xpForLevel } from './data';
 
 export const rand = (n: number) => Math.floor(Math.random() * n);
 export const roll = ([n, d, b]: Dice) => {
@@ -12,8 +12,8 @@ export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b
 
 // ---- Equipaggiamento e abilita' ---------------------------------------------
 export const FISTS: ItemDef = { name: 'Pugni', slot: 'arma', dmg: [1, 2, 0], abilities: [], price: 0 };
-export const items = (c: Character) => SLOTS.map(sl => c.equip[sl]).filter((x): x is string => !!x).map(id => ITEMS[id]);
-export const weapon = (c: Character) => (c.equip.arma ? ITEMS[c.equip.arma] : FISTS);
+export const items = (c: Character) => SLOTS.map(sl => c.equip[sl]).filter((x): x is string => !!x).map(id => itemDef(id));
+export const weapon = (c: Character) => (c.equip.arma ? itemDef(c.equip.arma) : FISTS);
 
 /** Abilita' che il personaggio puo' usare ora: quelle imparate piu' quelle date dagli oggetti indossati. */
 export function available(c: Character): string[] {
@@ -22,9 +22,21 @@ export function available(c: Character): string[] {
   const ban = banned(c);
   return [...set].filter(a => !ban.has(a));
 }
-/** Cuori indossati nelle Vestigia (id di classe). */
-export const wornHearts = (c: Character) =>
-  (['v1', 'v2'] as Slot[]).map(sl => c.equip[sl]).filter((x): x is string => !!x && x.startsWith('cuore_')).map(x => ITEMS[x].abilities[0]);
+/** Classi delle Vestigia contenute in un oggetto (vuoto se non e' un reliquiario pieno o in parte). */
+export const heartsIn = (id: string | null) => (id ? relicContents(id).map(h => h.replace('cuore_', '')) : []);
+/** Vestigia portate (id di classe), dai reliquiari indossati. */
+export const wornHearts = (c: Character) => (['v1', 'v2'] as Slot[]).flatMap(sl => heartsIn(c.equip[sl]));
+/** Effetti dei reliquiari pieni indossati (non sono abilita' e non si imparano). */
+export function relicBonus(c: Character): Required<RelicBonus> {
+  const out = { hp: 0, atk: 0, def: 0, charges: 0 };
+  for (const sl of ['v1', 'v2'] as Slot[]) {
+    const id = c.equip[sl];
+    const r = id ? itemDef(id).reliquary : undefined;
+    if (!r || relicContents(id!).length < r.sockets) continue;
+    out.hp += r.full.hp ?? 0; out.atk += r.full.atk ?? 0; out.def += r.full.def ?? 0; out.charges += r.full.charges ?? 0;
+  }
+  return out;
+}
 /** Abilita' vietate dai limiti dei Cuori indossati. */
 export function banned(c: Character) {
   const out = new Set<string>();
@@ -57,15 +69,14 @@ export function classAccess(c: Character): Set<string> {
   for (const id of Object.keys(HEARTS)) if (has(c, id)) out.add(id);
   return out;
 }
-/** Perche' un oggetto non si puo' indossare (null = si puo'). hearts = Cuori che resterebbero indossati. */
+/** Perche' un oggetto non si puo' indossare (null = si puo'). hearts = Vestigia che resterebbero portate. */
 export function equipBlock(c: Character, id: string, hearts = wornHearts(c)): string | null {
-  const it = ITEMS[id];
+  const it = itemDef(id);
+  if (it.slot === 'vestigia') return 'va incastonata in un reliquiario';
   if (it.req && !classAccess(c).has(it.req) && !hearts.includes(it.req)) return `serve ${HEARTS[it.req].name}`;
-  const cls = id.startsWith('cuore_') ? it.abilities[0] : null;
-  if (cls) {
+  for (const cls of heartsIn(id)) {
     const nd = HEARTS[cls].needs;
-    if (nd && !nd.every(n => c.mastered.includes(n))) return `bisogna aver imparato ${HEARTS[nd[0]].name} e ${HEARTS[nd[1]].name}`;
-    if (hearts.includes(cls)) return 'già indossato';
+    if (nd && !nd.every(n => c.mastered.includes(n))) return `per ${HEARTS[cls].name} bisogna aver imparato ${HEARTS[nd[0]].name} e ${HEARTS[nd[1]].name}`;
   }
   for (const h of hearts) {
     const L = HEARTS[h].limits, why = `limite del ${HEARTS[h].name}`;
@@ -78,25 +89,25 @@ export function equipBlock(c: Character, id: string, hearts = wornHearts(c)): st
   return null;
 }
 export const canEquip = (c: Character, id: string) => !equipBlock(c, id);
-/** Puo' mettere l'oggetto in quel posto? Considera il Cuore che verrebbe tolto e quello che verrebbe messo. */
+/** Puo' mettere l'oggetto in quel posto? Considera le Vestigia del reliquiario tolto e di quello messo. */
 export function equipBlockIn(c: Character, id: string, sl: Slot): string | null {
-  if (ITEMS[id].slot !== itemSlotOf(sl)) return 'posto sbagliato';
+  const it = itemDef(id);
+  if (it.slot === 'vestigia') return 'va incastonata in un reliquiario';
+  if (it.slot !== itemSlotOf(sl)) return 'posto sbagliato';
   const old = c.equip[sl];
-  const hearts = wornHearts(c).filter(h => !(old && old === `cuore_${h}`));
-  if (id.startsWith('cuore_')) {
-    const cls = ITEMS[id].abilities[0];
-    const why = equipBlock(c, id, hearts);
-    if (why) return why;
-    hearts.push(cls);
-  }
-  return id.startsWith('cuore_') ? null : equipBlock(c, id, hearts);
+  const hearts = wornHearts(c);
+  for (const h of heartsIn(old)) hearts.splice(hearts.indexOf(h), 1);
+  const mine = heartsIn(id);
+  if (mine.some(h => hearts.includes(h))) return 'quella Vestigia è già portata';
+  if (mine.length) return equipBlock(c, id, hearts); // i limiti nuovi tolgono l'equipaggiamento incompatibile
+  return equipBlock(c, id, hearts);
 }
-/** Toglie (e mette nello zaino) l'equipaggiamento di classe che il personaggio non puo' piu' usare. */
+/** Toglie (e mette nello zaino) l'equipaggiamento che il personaggio non puo' piu' usare. */
 export function enforceGear(c: Character, inv: string[]): string[] {
   const out: string[] = [];
   for (const sl of SLOTS) {
     const id = c.equip[sl];
-    if (id && !id.startsWith('cuore_') && !canEquip(c, id)) { c.equip[sl] = null; inv.push(id); out.push(`${c.name} non può più usare ${ITEMS[id].name}: torna nello zaino.`); }
+    if (id && !heartsIn(id).length && !canEquip(c, id)) { c.equip[sl] = null; inv.push(id); out.push(`${c.name} non può più usare ${itemDef(id).name}: torna nello zaino.`); }
   }
   return out;
 }
@@ -122,15 +133,15 @@ export function gainPR(c: Character, amount: number): string[] {
 }
 
 // ---- Valori derivati ---------------------------------------------------------
-export const maxHp = (c: Character) => Math.floor(c.maxHp * (has(c, 'robusto') ? 1.2 : 1));
-export const maxCharges = (c: Character) => 2 + Math.max(0, statBonus(c.stats.men), statBonus(c.stats.spi)) + Math.floor(c.level / 2) + (has(c, 'mago') ? 2 : 0);
+export const maxHp = (c: Character) => Math.floor(c.maxHp * (has(c, 'robusto') ? 1.2 : 1)) + relicBonus(c).hp;
+export const maxCharges = (c: Character) => 2 + Math.max(0, statBonus(c.stats.men), statBonus(c.stats.spi)) + Math.floor(c.level / 2) + (has(c, 'mago') ? 2 : 0) + relicBonus(c).charges;
 export function charAtk(c: Character) {
   const gear = items(c).reduce((t, it) => t + (it.atk ?? 0), 0);
-  return Math.floor(ADVENTURER.atkPerLevel * c.level) + statBonus(c.stats.des) + 1 + gear + (has(c, 'precisione') ? 1 : 0);
+  return Math.floor(ADVENTURER.atkPerLevel * c.level) + statBonus(c.stats.des) + 1 + gear + (has(c, 'precisione') ? 1 : 0) + relicBonus(c).atk;
 }
 export function charDef(c: Character, bonus = 0) {
   const ninja = has(c, 'ombra') && !c.equip.corpo ? 3 : 0;
-  return ADVENTURER.baseDef + items(c).reduce((t, it) => t + (it.def ?? 0), 0) + statBonus(c.stats.des) + ninja + bonus;
+  return ADVENTURER.baseDef + items(c).reduce((t, it) => t + (it.def ?? 0), 0) + statBonus(c.stats.des) + ninja + relicBonus(c).def + bonus;
 }
 export function hitChance(atk: number, def: number) {
   return clamp(62 + (atk - def) * 6, 5, 95);
@@ -169,4 +180,14 @@ export function levelUp(c: Character): string[] {
     out.push(`${c.name} sale al livello ${c.level}! +${gain} PV, +1 Vigore${ups.length ? ', migliora ' + ups.join(' ') : ''}.`);
   }
   return out;
+}
+
+/** Incastona una Vestigia in un reliquiario. Restituisce il nuovo id del reliquiario o un messaggio d'errore. */
+export function insertHeart(relic: string, heart: string): { id?: string; error?: string } {
+  const d = itemDef(relic);
+  if (!d.reliquary) return { error: 'Non è un reliquiario.' };
+  const inside = relicContents(relic);
+  if (inside.length >= d.reliquary.sockets) return { error: 'Il reliquiario è pieno.' };
+  if (inside.includes(heart)) return { error: 'Quella Vestigia è già dentro.' };
+  return { id: `${relic.split('|')[0]}|${[...inside, heart].join(',')}` };
 }

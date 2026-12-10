@@ -1,5 +1,6 @@
 // Abissi di Morvane – prototipo v0.1
-import { ABILITIES, ADVENTURER, Character, FLOOR1, HEARTS, ITEMS, MONSTERS, RANDOM_TABLE, START, makeParty, xpForLevel } from './data';
+import { ABILITIES, ADVENTURER, Character, HEARTS, MONSTERS, itemDef, makeParty, xpForLevel } from './data';
+import { LEVELS } from './levels';
 import { openEquip, openShop } from './equip';
 import { DIRS, DungeonView } from './renderer';
 import { allowsDiagonal, canMove, diagSegments, isDiag, wallSegments } from './grid';
@@ -9,16 +10,21 @@ import { ambience, heartbeat, initAudio, sfx, toggleMute } from './audio';
 
 const SAVE_KEY = 'morvane-save-v1';
 let migrated = false;
-const MAP = FLOOR1;
-const H = MAP.length, W = MAP[0].length;
+// livello corrente (0 = Atrio delle Vestigia, 1 = Piano 1)
+let MAP = LEVELS[0].map;
+let H = MAP.length, W = MAP[0].length;
+const lvl = () => LEVELS[s.floor];
 const $ = (id: string) => document.getElementById(id)!;
 const DIR_NAMES = ['Nord', 'Nord-est', 'Est', 'Sud-est', 'Sud', 'Sud-ovest', 'Ovest', 'Nord-ovest'];
 
+interface FloorState { opened: string[]; chests: string[]; traps: string[]; explored: string[]; done: string[] }
+const emptyFloor = (): FloorState => ({ opened: [], chests: [], traps: [], explored: [], done: [] });
 interface Save {
   party: Character[]; gold: number; where: 'town' | 'dungeon'; inv: string[];
   x: number; y: number; dir: number;
   opened: string[]; chests: string[]; traps: string[]; explored: string[];
   bossDead: boolean; known: string[]; fast: boolean;
+  floor: number; floors: Record<string, FloorState>; bosses: string[];
   v: number; // 2 = direzioni a 8 passi, 3 = classe unica Avventuriero
 }
 
@@ -27,23 +33,44 @@ let s: Save = newGame();
 let mode: 'town' | 'explore' | 'combat' | 'automap' | 'gameover' | 'equip' = 'town';
 let busy = false;
 let stepsSinceFight = 0;
-const sets = { opened: new Set<string>(), chests: new Set<string>(), traps: new Set<string>(), explored: new Set<string>(), known: new Set<string>() };
+const sets = { opened: new Set<string>(), chests: new Set<string>(), traps: new Set<string>(), explored: new Set<string>(), done: new Set<string>(), known: new Set<string>() };
 
 function newGame(): Save {
   const party = makeParty();
   for (const c of party) { c.charges = maxCharges(c); c.hp = maxHp(c); }
   return {
-    party, inv: [], gold: 120, where: 'town', x: START.x, y: START.y, dir: START.dir,
+    party, inv: ['rel_legno'], gold: 120, where: 'town', x: LEVELS[0].start.x, y: LEVELS[0].start.y, dir: LEVELS[0].start.dir,
     opened: [], chests: [], traps: [], explored: [], bossDead: false, known: [], fast: false, v: 3,
+    floor: 0, floors: {}, bosses: [],
   };
 }
+/** Carica nei set lo stato del piano corrente. */
 function syncSets() {
-  sets.opened = new Set(s.opened); sets.chests = new Set(s.chests); sets.traps = new Set(s.traps);
-  sets.explored = new Set(s.explored); sets.known = new Set(s.known);
+  const f = s.floors[s.floor] ?? emptyFloor();
+  sets.opened = new Set(f.opened); sets.chests = new Set(f.chests); sets.traps = new Set(f.traps);
+  sets.explored = new Set(f.explored); sets.done = new Set(f.done); sets.known = new Set(s.known);
 }
+let loadedFloor: number | null = null; // piano i cui dati sono nei set
+function storeSets() {
+  if (loadedFloor === null) return;
+  s.floors[loadedFloor] = { opened: [...sets.opened], chests: [...sets.chests], traps: [...sets.traps], explored: [...sets.explored], done: [...sets.done] };
+  s.known = [...sets.known];
+}
+/** Cambia piano: salva lo stato del piano lasciato e ricostruisce la vista. */
+function setLevel(n: number) {
+  storeSets();
+  s.floor = n;
+  MAP = LEVELS[n].map; H = MAP.length; W = MAP[0].length;
+  syncSets(); loadedFloor = n;
+  view.bossLook = k => {
+    const d = MONSTERS[LEVELS[n].bosses[k] ?? 'custode'];
+    return { sprite: d.sprite ?? d.id, tint: d.tint ?? 0xbbbbbb };
+  };
+  view.setMap(MAP);
+}
+const bossAt = (k: string) => { const id = lvl().bosses[k]; return id && !s.bosses.includes(id) ? id : null; };
 function save(silent = false) {
-  s.opened = [...sets.opened]; s.chests = [...sets.chests]; s.traps = [...sets.traps];
-  s.explored = [...sets.explored]; s.known = [...sets.known];
+  storeSets();
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch { if (!silent) log('Salvataggio non disponibile in questo browser.', 'bad'); return; }
   if (!silent) log('Partita salvata.', 'gold');
 }
@@ -56,6 +83,13 @@ function load(): boolean {
     // i salvataggi prima della v3 avevano le classi: non sono compatibili, si ricomincia
     if (!data.v || data.v < 3) { migrated = true; return false; }
     s = { ...newGame(), ...data };
+    // salvataggi senza piani: tutto cio' che c'era era il Piano 1
+    if (!data.floors) {
+      s.floors = { 1: { opened: data.opened ?? [], chests: data.chests ?? [], traps: data.traps ?? [], explored: data.explored ?? [], done: [] } };
+      s.floor = data.where === 'dungeon' ? 1 : 0;
+      s.bosses = data.bossDead ? ['custode'] : [];
+      if (!s.inv.some(i => i.startsWith('rel_'))) s.inv.push('rel_legno');
+    }
     // dalla versione con le Vestigia: accessorio e Cuore diventano Vestigia I e II, classi rinominate
     const ren = (x: string) => ({ alfiere: 'saggio', ninja: 'ombra', signore: 'paladino', cuore_alfiere: 'cuore_saggio', cuore_ninja: 'cuore_ombra', cuore_signore: 'cuore_paladino' } as Record<string, string>)[x] ?? x;
     for (const c of s.party) {
@@ -66,7 +100,11 @@ function load(): boolean {
       c.pr = Object.fromEntries(Object.entries(c.pr).map(([k, v]) => [ren(k), v]));
     }
     s.inv = (s.inv ?? []).map(ren);
-    syncSets(); return true;
+    for (const c of s.party) for (const sl of ['v1', 'v2'] as const) {
+      const id = c.equip[sl];
+      if (id && id.startsWith('cuore_')) { s.inv.push(id); c.equip[sl] = null; } // le Vestigia ora vanno nei reliquiari
+    }
+    return true;
   } catch { return false; }
 }
 
@@ -118,14 +156,15 @@ function updateAmbience() {
 setInterval(() => { if (mode === 'explore' && chance(30)) sfx('whisper', 0.6 + Math.random() * 0.4); }, 25000);
 
 function renderHud() {
-  $('compass').innerHTML = `Piano 1 · <b>${DIR_NAMES[s.dir]}</b> · ${s.x},${s.y}`;
+  $('compass').innerHTML = `${lvl().name} · <b>${DIR_NAMES[s.dir]}</b> · ${s.x},${s.y}`;
   const here = MAP[s.y][s.x];
   $('hint').textContent = mode !== 'explore' ? ''
-    : here === '<' ? 'Scale verso Morvane – premi Invio per risalire'
+    : here === '<' ? (lvl().up === 'town' ? 'Scale verso Morvane – premi Invio per risalire' : `Scale verso ${LEVELS[lvl().up as number].name} – premi Invio`)
+    : here === '>' ? `Scale verso ${LEVELS[lvl().down!].name} – premi Invio per scendere`
     : !isDiag(here) && allowsDiagonal(MAP, s.x, s.y) && s.dir % 2 === 0 ? 'Passaggio diagonale: ruota di 45° con Q/E'
     : '';
   drawMap($('minimap') as HTMLCanvasElement, 16, true);
-  view.setState(sets.opened, sets.chests, sets.traps, !s.bossDead);
+  view.setState(sets.opened, sets.chests, sets.traps, k => !!bossAt(k));
 }
 
 function drawMap(cv: HTMLCanvasElement, cell: number, local: boolean) {
@@ -150,9 +189,11 @@ function drawMap(cv: HTMLCanvasElement, cell: number, local: boolean) {
     } else g.fillRect(px, py, cell, cell);
     g.fillStyle = '#d8b45a';
     if (ch === '<') { g.font = `${cell * 0.8}px Georgia`; g.fillText('↑', px + cell * 0.25, py + cell * 0.8); }
+    if (ch === '>') { g.font = `${cell * 0.8}px Georgia`; g.fillText('↓', px + cell * 0.25, py + cell * 0.8); }
+    if (ch === 'P') { g.fillStyle = 'rgba(90,255,106,0.25)'; g.fillRect(px, py, cell, cell); }
     if (ch === 'C' && !sets.chests.has(k)) { g.fillStyle = '#c99a3a'; g.fillRect(px + cell * 0.3, py + cell * 0.35, cell * 0.4, cell * 0.3); }
     if (ch === 'T' && sets.traps.has(k)) { g.fillStyle = '#c0392b'; g.fillRect(px + cell * 0.3, py + cell * 0.3, cell * 0.4, cell * 0.4); }
-    if (ch === 'B' && !s.bossDead) { g.fillStyle = '#7dff6a'; g.beginPath(); g.arc(px + cell / 2, py + cell / 2, cell * 0.25, 0, 7); g.fill(); }
+    if (ch === 'B' && bossAt(k)) { g.fillStyle = '#7dff6a'; g.beginPath(); g.arc(px + cell / 2, py + cell / 2, cell * 0.25, 0, 7); g.fill(); }
     g.strokeStyle = '#c8b48a'; g.lineWidth = Math.max(1.5, cell / 10);
     const segs = isDiag(ch) ? diagSegments(MAP, x, y) : wallSegments(MAP, x, y);
     g.beginPath();
@@ -208,7 +249,7 @@ async function step(rel: number, turn = 0) {
   if (!canMove(MAP, s.x, s.y, di)) { view.bump(); sfx('bump', 0.7); return; }
   busy = true;
   const k = `${nx},${ny}`;
-  if (ch === 'D' && !sets.opened.has(k)) { sets.opened.add(k); sfx('door'); log('La porta cigola e si apre.', 'dim'); view.setState(sets.opened, sets.chests, sets.traps, !s.bossDead); }
+  if (ch === 'D' && !sets.opened.has(k)) { sets.opened.add(k); sfx('door'); log('La porta cigola e si apre.', 'dim'); view.setState(sets.opened, sets.chests, sets.traps, kk => !!bossAt(kk)); }
   s.x = nx; s.y = ny;
   sfx('step');
   await view.moveTo(s.x, s.y, s.dir);
@@ -240,7 +281,11 @@ async function cellEvent(ch: string, k: string) {
   if (ch === 'C' && !sets.chests.has(k)) {
     sets.chests.add(k);
     sfx('chest');
-    if (k === '14,1') {
+    const loot = lvl().chests[k];
+    if (loot) {
+      s.inv.push(loot); sfx('gold', 0.8, 0.8);
+      log(`Nello scrigno: ${itemDef(loot).name}. È nello zaino.`, 'gold');
+    } else if (k === '14,1') {
       const gold = 60 + roll([2, 10, 0]); s.gold += gold; sfx('gold', 1, 0.8); sfx('gold', 0.8, 1.0);
       log(`Nello scrigno: ${gold} monete d'oro e un vecchio sigillo minerario.`, 'gold');
     } else {
@@ -250,16 +295,32 @@ async function cellEvent(ch: string, k: string) {
     }
     renderParty(); renderHud(); return;
   }
-  if (ch === 'B' && !s.bossDead) {
+  const boss = ch === 'B' ? bossAt(k) : null;
+  if (boss) {
     sfx('roar');
-    log("Il colosso di ottone si volta. L'astrolabio sul suo petto si accende di verde.", 'bad');
+    if (boss === 'custode') log("Il colosso di ottone si volta. L'astrolabio sul suo petto si accende di verde.", 'bad');
+    else log(`${lvl().wings?.[k] ?? 'Prova'}: la ${MONSTERS[boss].name} si desta e vi sbarra la strada.`, 'bad');
     await wait(500);
-    startCombat(['custode']);
+    startCombat([boss]);
     return;
   }
-  if ((ch === '.' || isDiag(ch)) && stepsSinceFight > 4 && chance(9)) {
-    const ids = [RANDOM_TABLE[rand(RANDOM_TABLE.length)]];
-    if (chance(35)) ids.push(RANDOM_TABLE[rand(RANDOM_TABLE.length)]);
+  if (ch === 'F' && !sets.done.has(k)) {
+    sets.done.add(k);
+    log('La prova non si evita: qualcosa vi attende qui.', 'bad');
+    await wait(300);
+    startCombat(lvl().fights[k] ?? ['guscio']);
+    return;
+  }
+  if (ch === 'P') {
+    const victims = s.party.filter(c => alive(c) && c.hp > 1);
+    for (const v of victims) v.hp = Math.max(1, v.hp - (1 + rand(2)));
+    if (victims.length) { sfx('phit', 0.5); log('Un miasma vi brucia la gola: tutti perdono qualche PV.', 'bad'); }
+    renderParty();
+  }
+  const table = lvl().random;
+  if ((ch === '.' || ch === 'P' || isDiag(ch)) && stepsSinceFight > 4 && chance(lvl().rate)) {
+    const ids = [table[rand(table.length)]];
+    if (chance(35)) ids.push(table[rand(table.length)]);
     startCombat([...new Set(ids)]);
   }
 }
@@ -270,22 +331,23 @@ let actions: (Action | null)[] = [];
 let chooser = -1;
 let sub: { kind: 'main' } | { kind: 'group' } | { kind: 'spells' } | { kind: 'target'; spell: string } = { kind: 'main' };
 
+const monsterView = () => combat!.groups.map(g => ({ id: g.def.id, alive: combat!.aliveIn(g), boss: g.def.ability === 'boss', sprite: g.def.sprite, tint: g.def.tint }));
 function startCombat(ids: string[]) {
   stepsSinceFight = 0;
   mode = 'combat';
   combat = new Combat(s.party, ids, sets.known, {
     log, wait,
-    update: () => { renderParty(); renderEnemies(); view.showMonsters(combat!.groups.map(g => ({ id: g.def.id, alive: combat!.aliveIn(g) }))); },
+    update: () => { renderParty(); renderEnemies(); view.showMonsters(monsterView()); },
     flashMonster: i => view.flashMonster(combat!.liveGroups().findIndex(e => e.i === i)),
     partyHit: () => view.hit(),
   });
   const names = combat.liveGroups().map(e => combat!.groupName(e.g)).join(' e ');
   sfx('encounter');
-  if (ids.includes('mastino') || ids.includes('custode')) sfx('roar', 0.8, 0.6);
+  if (ids.includes('mastino') || ids.some(i => MONSTERS[i].ability === 'boss')) sfx('roar', 0.8, 0.6);
   updateAmbience();
   log(`Incontro! Davanti a voi: ${names}.`, 'bad');
   $('combat').classList.remove('hidden');
-  view.showMonsters(combat.groups.map(g => ({ id: g.def.id, alive: combat!.aliveIn(g) })));
+  view.showMonsters(monsterView());
   beginRound();
 }
 
@@ -428,14 +490,21 @@ function afterRound(res: 'win' | 'lose' | 'continue') {
   const learned = living.flatMap(c => gainPR(c, pr));
   if (learned.length) { sfx('levelup', 0.8, 1.2); learned.forEach(l => log(l, 'magic')); }
   if (living.some(c => c.xp >= xpForLevel(c.level + 1))) log('Qualcuno è pronto a salire di livello: riposate alla locanda.', 'gold');
-  if (combat!.groups.some(g => g.def.ability === 'boss')) {
-    s.bossDead = true;
-    log("Il Custode crolla. Sotto di lui, una scala scende verso il secondo piano... (prossima versione)", 'gold');
-    const ids = Object.keys(HEARTS).filter(h => !HEARTS[h].needs); // solo le quattro classi base
-    const h = ids[rand(ids.length)];
-    s.inv.push(`cuore_${h}`);
-    log(`Tra i rottami di ottone pulsa un artefatto: il ${HEARTS[h].heart}! È nello zaino.`, 'magic');
+  for (const g of combat!.groups) {
+    if (g.def.ability !== 'boss') continue;
+    if (!s.bosses.includes(g.def.id)) s.bosses.push(g.def.id);
+    if (g.def.id === 'custode') {
+      s.bossDead = true;
+      log("Il Custode crolla. Sotto di lui, una scala scende verso il secondo piano... (prossima versione)", 'gold');
+    } else log(`La ${g.def.name} si spegne e si raccoglie in un frammento che pulsa.`, 'magic');
+    if (g.def.drop) {
+      s.inv.push(g.def.drop);
+      const d = itemDef(g.def.drop);
+      log(`Ottenuto: ${d.name}${d.slot === 'vestigia' ? ' (Vestigia: va incastonata in un reliquiario)' : ''}. È nello zaino.`, 'magic');
+    }
   }
+  if (Object.values(LEVELS[0].bosses).every(b => s.bosses.includes(b)) && combat!.groups.some(g => g.def.id.startsWith('v') && g.def.ability === 'boss'))
+    log("Tutte e quattro le prove dell'Atrio sono superate.", 'gold');
   endCombat(true);
 }
 
@@ -478,7 +547,7 @@ function renderTown() {
       <div class="goldline">Oro del party: ${s.gold}</div>
       <button data-k="1"><kbd>1</kbd>Locanda: riposa e sali di livello</button>
       <button data-k="2" ${dead.length ? '' : 'disabled'}><kbd>2</kbd>Tempio: resuscita i caduti${dead.length ? ` (${temple} oro)` : ''}</button>
-      <button data-k="3" ${s.party.some(alive) ? '' : 'disabled'}><kbd>3</kbd>Scendi negli Abissi</button>
+      <button data-k="3" ${s.party.some(alive) ? '' : 'disabled'}><kbd>3</kbd>Scendi nell'Atrio delle Vestigia</button>
       <button data-k="4"><kbd>4</kbd>Bottega: compra e vendi equipaggiamento</button>
       <button data-k="5"><kbd>5</kbd>Equipaggiamento e abilità</button>
       <button data-k="6"><kbd>6</kbd>Nuova partita</button>
@@ -508,11 +577,13 @@ function townAction(k: string) {
     if (!s.party.some(alive)) return;
     $('town').classList.add('hidden');
     townMsg = '';
-    s.where = 'dungeon'; s.x = START.x; s.y = START.y; s.dir = START.dir;
+    s.where = 'dungeon';
+    setLevel(0);
+    s.x = LEVELS[0].start.x; s.y = LEVELS[0].start.y; s.dir = LEVELS[0].start.dir;
     mode = 'explore'; stepsSinceFight = 0;
     sfx('stairs'); sfx('descend', 0.9, 1.2); updateAmbience();
     view.place(s.x, s.y, s.dir); explore();
-    log('Scendete la scala di legno. L\'aria sa di ferro e muschio.', 'dim');
+    log("Scendete nell'Atrio delle Vestigia. Quattro ali, quattro prove.", 'dim');
     renderParty(); renderHud();
     return;
   } else if (k === '4') {
@@ -521,7 +592,7 @@ function townAction(k: string) {
     sfx('menu'); openEquip(s, () => { save(true); renderTown(); }); return;
   } else if (k === '6') {
     if (!confirmNew) { confirmNew = true; townMsg = 'Premi di nuovo "Nuova partita" per cancellare il salvataggio.'; renderTown(); return; }
-    s = newGame(); syncSets(); townMsg = 'Nuova partita iniziata.'; save(true);
+    s = newGame(); loadedFloor = null; setLevel(0); townMsg = 'Nuova partita iniziata.'; save(true);
   }
   confirmNew = false;
   renderTown();
@@ -537,8 +608,8 @@ function gameOver() {
     <p style="color:var(--text)">Le torce si spengono una dopo l'altra.</p>
     <button id="go-load"><kbd>1</kbd>Carica l'ultimo salvataggio</button>
     <button id="go-new"><kbd>2</kbd>Nuova partita</button></div>`;
-  $('go-load').onclick = () => { g.classList.add('hidden'); if (!load()) s = newGame(); syncSets(); boot(); };
-  $('go-new').onclick = () => { g.classList.add('hidden'); s = newGame(); syncSets(); save(true); boot(); };
+  $('go-load').onclick = () => { g.classList.add('hidden'); loadedFloor = null; if (!load()) s = newGame(); boot(); };
+  $('go-new').onclick = () => { g.classList.add('hidden'); s = newGame(); loadedFloor = null; boot(); save(true); };
 }
 
 // ---- Input ---------------------------------------------------------------
@@ -574,12 +645,26 @@ window.addEventListener('keydown', e => {
   if (k === 'm') { sfx('map'); mode = 'automap'; $('automap').classList.remove('hidden'); drawMap($('automap').querySelector('canvas')!, 32, false); return; }
   if (k === 'p') { s.where = 'dungeon'; save(); return; }
   if (k === 'i') { sfx('menu'); mode = 'equip'; openEquip(s, () => { mode = 'explore'; renderParty(); renderHud(); }); return; }
-  if (k === 'enter' && MAP[s.y][s.x] === '<') { sfx('stairs'); log('Risalite verso la luce del giorno.', 'dim'); enterTown(); }
+  if (k === 'enter' && (MAP[s.y][s.x] === '<' || MAP[s.y][s.x] === '>')) {
+    const L = lvl();
+    const dest = MAP[s.y][s.x] === '<' ? L.up : L.down;
+    if (dest === undefined) return;
+    sfx('stairs');
+    if (dest === 'town') { log('Risalite verso la luce del giorno.', 'dim'); enterTown(); return; }
+    const up = MAP[s.y][s.x] === '<';
+    setLevel(dest);
+    const p = up ? (LEVELS[dest].arrive ?? LEVELS[dest].start) : LEVELS[dest].start;
+    s.x = p.x; s.y = p.y; s.dir = p.dir;
+    view.place(s.x, s.y, s.dir); explore(); stepsSinceFight = 0;
+    log(`${up ? 'Risalite' : 'Scendete'}: ${LEVELS[dest].name}.`, 'dim');
+    renderHud();
+  }
 });
 
 // ---- Avvio ---------------------------------------------------------------
 function boot() {
   $('help').innerHTML = HELP;
+  setLevel(s.floor);
   $('combat').classList.add('hidden');
   view.showMonsters([]);
   if (s.where === 'dungeon' && s.party.some(alive)) {
@@ -587,14 +672,14 @@ function boot() {
     $('town').classList.add('hidden');
     renderParty(); renderHud();
   } else {
-    view.place(START.x, START.y, START.dir);
+    view.place(LEVELS[0].start.x, LEVELS[0].start.y, LEVELS[0].start.dir);
     renderParty(); renderHud();
     enterTown();
   }
 }
 
 initAudio();
-if (!load()) { s = newGame(); syncSets(); }
+if (!load()) s = newGame();
 log('Benvenuti a Morvane. Premete H per i comandi.', 'gold');
 if (migrated) log('Nuova versione: tutti sono Avventurieri e imparano abilità dall\'equipaggiamento. Il vecchio salvataggio è stato azzerato.', 'magic');
 boot();

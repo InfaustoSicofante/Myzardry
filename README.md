@@ -20,8 +20,12 @@ W/S avanti e indietro, A/D passo laterale, Q/E ruota, M mappa, I equipaggiamento
 
 Tutti i personaggi sono Avventurieri. Le abilità vengono dagli oggetti (`src/data.ts`, ITEMS e ABILITIES): si usano finché l'oggetto è indossato e si imparano per sempre accumulando Punti Risonanza dopo le vittorie. Le arti costano cariche, i tratti costano Vigore (3 + livello). Coppie di abilità attive insieme danno sinergie (SYNERGIES).
 
-Equipaggiamento: arma, corpo, testa e due Vestigia (accessori o Cuori). Gli otto Cuori di classe (HEARTS) danno accesso all'equipaggiamento riservato a quella classe (campo `req` degli oggetti) e insegnano l'abilità omonima (200 PR, 4 Vigore), che imparata dà lo stesso accesso anche senza il Cuore. Finché è indossato, ogni Cuore impone limiti (`limits`: magie vietate, armature, armi); Saggio, Samurai, Paladino e Ombra richiedono due abilità base imparate (`needs`).
+Equipaggiamento: arma, corpo, testa e due accessori. Le Vestigia (i Cuori) non si indossano: si incastonano per sempre in un reliquiario (`rel_*`, id composto `rel_ottone|cuore_guerriero,cuore_mago`), che si porta come accessorio e da pieno dà un effetto extra. Gli otto Cuori di classe (HEARTS) danno accesso all'equipaggiamento riservato a quella classe (campo `req` degli oggetti) e insegnano l'abilità omonima (200 PR, 4 Vigore), che imparata dà lo stesso accesso anche senza il Cuore. Finché è indossato, ogni Cuore impone limiti (`limits`: magie vietate, armature, armi); Saggio, Samurai, Paladino e Ombra richiedono due abilità base imparate (`needs`).
 
 ## Download per Windows
 
 Ogni push su `main` produce lo zip nella scheda Actions; ogni tag `v*` lo pubblica anche nelle Releases.
+
+## Piani
+
+`src/levels.ts` definisce i piani: 0 = Atrio delle Vestigia (4 ali con prove e i boss Vestigia delle classi base), 1 = Piano 1. Caratteri di mappa: `#` muro, `.` pavimento, `<` su, `>` giù, `D` porta, `T` trappola, `C` scrigno, `B` boss (quale: `bosses`), `F` scontro fisso (`fights`), `P` miasma, `\` `/` diagonali.

@@ -15,13 +15,20 @@ export const STAT_NAMES: Record<StatKey, string> = {
 // usare; dopo abbastanza Punti Risonanza (PR) guadagnati in battaglia diventa propria per sempre.
 export const ADVENTURER = { name: 'Avventuriero', hitDie: 8, baseDef: 2, atkPerLevel: 0.75 };
 
-// Posti dell'equipaggiamento: arma, corpo, testa e due Vestigia (accessori e Cuori di classe).
-export type ItemSlot = 'arma' | 'corpo' | 'testa' | 'vestigia';
+// Posti dell'equipaggiamento: arma, corpo, testa e due accessori. I reliquiari si portano come accessori.
+// Le Vestigia (i Cuori di classe) non si indossano da sole: si incastonano per sempre in un reliquiario.
+export type ItemSlot = 'arma' | 'corpo' | 'testa' | 'acc' | 'vestigia';
 export type Slot = 'arma' | 'corpo' | 'testa' | 'v1' | 'v2';
-export const SLOT_NAMES: Record<Slot, string> = { arma: 'Arma', corpo: 'Corpo', testa: 'Testa', v1: 'Vestigia I', v2: 'Vestigia II' };
-export const ITEM_SLOT_NAMES: Record<ItemSlot, string> = { arma: 'Arma', corpo: 'Corpo', testa: 'Testa', vestigia: 'Vestigia' };
+export const SLOT_NAMES: Record<Slot, string> = { arma: 'Arma', corpo: 'Corpo', testa: 'Testa', v1: 'Accessorio I', v2: 'Accessorio II' };
+export const ITEM_SLOT_NAMES: Record<ItemSlot, string> = { arma: 'Arma', corpo: 'Corpo', testa: 'Testa', acc: 'Accessorio', vestigia: 'Vestigia (va in un reliquiario)' };
 export const SLOTS: Slot[] = ['arma', 'corpo', 'testa', 'v1', 'v2'];
-export const itemSlotOf = (sl: Slot): ItemSlot => (sl === 'v1' || sl === 'v2' ? 'vestigia' : sl);
+export const itemSlotOf = (sl: Slot): ItemSlot => (sl === 'v1' || sl === 'v2' ? 'acc' : sl);
+
+// ---- Reliquiari ----------------------------------------------------------------
+// Contengono le Vestigia. Una Vestigia incastonata non si toglie piu'. Pieno, il reliquiario da' un effetto
+// in piu' che non e' un'abilita' e non si impara.
+export interface RelicBonus { hp?: number; atk?: number; def?: number; charges?: number }
+export interface ReliquaryDef { sockets: number; full: RelicBonus; fullDesc: string }
 
 // ---- Cuori delle classi ------------------------------------------------------
 // Otto artefatti, uno per ogni classe classica del genere, da indossare nelle Vestigia.
@@ -115,6 +122,7 @@ export interface ItemDef {
   price: number;       // prezzo in bottega (si rivende a meta')
   shop?: boolean;
   req?: string;        // classe richiesta: serve il suo Cuore o l'abilita' di classe attiva
+  reliquary?: ReliquaryDef;
 }
 
 export const ITEMS: Record<string, ItemDef> = {
@@ -132,10 +140,10 @@ export const ITEMS: Record<string, ItemDef> = {
   mantello: { name: 'Mantello grigio', slot: 'corpo', def: 1, abilities: [], price: 20, shop: true },
   elmo: { name: 'Elmo di ferro', slot: 'testa', def: 1, abilities: ['pelle'], price: 90, shop: true },
   cappuccio: { name: 'Cappuccio di feltro', slot: 'testa', abilities: ['veglia'], price: 50, shop: true },
-  ciondolo: { name: 'Ciondolo di falena', slot: 'vestigia', abilities: ['sonno', 'veglia'], price: 90, shop: true },
-  anello: { name: 'Anello di brace', slot: 'vestigia', abilities: ['fiamma'], price: 110, shop: true },
-  guanti: { name: 'Guanti del minatore', slot: 'vestigia', atk: 1, abilities: ['precisione'], price: 70, shop: true },
-  lanterna: { name: 'Lanterna cieca', slot: 'vestigia', abilities: ['trappole'], price: 40, shop: true },
+  ciondolo: { name: 'Ciondolo di falena', slot: 'acc', abilities: ['sonno', 'veglia'], price: 90, shop: true },
+  anello: { name: 'Anello di brace', slot: 'acc', abilities: ['fiamma'], price: 110, shop: true },
+  guanti: { name: 'Guanti del minatore', slot: 'acc', atk: 1, abilities: ['precisione'], price: 70, shop: true },
+  lanterna: { name: 'Lanterna cieca', slot: 'acc', abilities: ['trappole'], price: 40, shop: true },
   // equipaggiamento di classe
   spadone: { name: 'Spadone', slot: 'arma', edge: true, dmg: [2, 6, 0], abilities: ['spacca', 'rapido'], price: 220, shop: true, req: 'guerriero' },
   piastre: { name: 'Corazza a piastre', slot: 'corpo', def: 4, abilities: ['pelle', 'robusto'], price: 240, shop: true, req: 'guerriero' },
@@ -146,7 +154,7 @@ export const ITEMS: Record<string, ItemDef> = {
   stiletti: { name: 'Stiletti gemelli', slot: 'arma', edge: true, dmg: [1, 4, 2], atk: 2, abilities: ['doppio', 'critico'], price: 200, shop: true, req: 'ladro' },
   ombra: { name: "Mantello d'ombra", slot: 'corpo', def: 2, abilities: ['trappole', 'mirato'], price: 160, shop: true, req: 'ladro' },
   scettro: { name: 'Scettro del Saggio', slot: 'arma', dmg: [1, 6, 0], abilities: ['sonno', 'cura'], price: 220, shop: true, req: 'saggio' },
-  sapere: { name: 'Anello del sapere', slot: 'vestigia', atk: 1, abilities: ['precisione', 'risparmio'], price: 180, shop: true, req: 'saggio' },
+  sapere: { name: 'Anello del sapere', slot: 'acc', atk: 1, abilities: ['precisione', 'risparmio'], price: 180, shop: true, req: 'saggio' },
   katana: { name: 'Lama curva', slot: 'arma', edge: true, dmg: [1, 10, 0], abilities: ['mirato', 'critico'], price: 240, shop: true, req: 'samurai' },
   kabuto: { name: 'Elmo a corna', slot: 'testa', def: 2, abilities: ['veglia', 'pelle'], price: 180, shop: true, req: 'samurai' },
   regale: { name: 'Spada regale', slot: 'arma', edge: true, dmg: [1, 8, 1], abilities: ['doppio', 'cura'], price: 240, shop: true, req: 'paladino' },
@@ -154,10 +162,32 @@ export const ITEMS: Record<string, ItemDef> = {
   stelle: { name: 'Stelle da lancio', slot: 'arma', dmg: [1, 6, 0], ranged: true, abilities: ['mirato', 'tiratore'], price: 180, shop: true, req: 'ombra' },
   fascia: { name: 'Fascia nera', slot: 'testa', abilities: ['rapido', 'veglia'], price: 200, shop: true, req: 'ombra' },
 };
-// i Cuori: si trovano (il Custode ne lascia uno) o si comprano a caro prezzo
+// le Vestigia: le quattro base si ottengono sconfiggendo i loro boss nell'Atrio; le avanzate per ora in bottega
 for (const [id, h] of Object.entries(HEARTS)) {
-  ITEMS[`cuore_${id}`] = { name: h.heart, slot: 'vestigia', abilities: [id], price: h.needs ? 600 : 400, shop: true };
+  ITEMS[`cuore_${id}`] = { name: h.heart, slot: 'vestigia', abilities: [id], price: h.needs ? 600 : 400, shop: !!h.needs };
 }
+Object.assign(ITEMS, {
+  rel_legno: { name: 'Reliquiario di legno', slot: 'acc', abilities: [], price: 120, shop: true,
+    reliquary: { sockets: 1, full: { hp: 4 }, fullDesc: '+4 PV massimi' } },
+  rel_ottone: { name: 'Reliquiario di ottone', slot: 'acc', abilities: [], price: 300, shop: true,
+    reliquary: { sockets: 2, full: { atk: 1 }, fullDesc: '+1 Attacco' } },
+  rel_ossidiana: { name: "Reliquiario d'ossidiana", slot: 'acc', abilities: [], price: 400,
+    reliquary: { sockets: 1, full: { def: 2 }, fullDesc: '+2 Difesa' } },
+  rel_argento: { name: "Reliquiario d'argento", slot: 'acc', abilities: [], price: 600,
+    reliquary: { sockets: 2, full: { charges: 2, def: 1 }, fullDesc: '+2 cariche massime e +1 Difesa' } },
+} as Record<string, ItemDef>);
+
+/** Un reliquiario con Vestigia dentro e' un id composto: "rel_ottone|cuore_guerriero,cuore_mago". */
+export function itemDef(id: string): ItemDef {
+  const [base, inside] = id.split('|');
+  const d = ITEMS[base];
+  if (!inside || !d.reliquary) return d;
+  const hearts = inside.split(',');
+  return { ...d, name: `${d.name} (${hearts.map(h => HEARTS[ITEMS[h].abilities[0]].name).join(', ')})`,
+    abilities: hearts.map(h => ITEMS[h].abilities[0]) };
+}
+export const relicContents = (id: string) => (id.split('|')[1]?.split(',').filter(Boolean) ?? []);
+export const relicBase = (id: string) => id.split('|')[0];
 
 export interface Character {
   name: string;
@@ -198,6 +228,7 @@ export function makeParty(): Character[] {
   ];
 }
 
+export interface BossSpecial { every: number; kind: 'aoe' | 'front' | 'back' | 'heal'; dice: Dice; text: string }
 export interface MonsterDef {
   id: string;
   name: string;
@@ -214,6 +245,11 @@ export interface MonsterDef {
   level: number;
   pr?: number; // Punti Risonanza dati a fine scontro (default: livello × 2)
   ability?: 'sleep' | 'boss';
+  sprite?: string;        // immagine di un altro mostro (finche' non c'e' la sua)
+  tint?: number;          // tinta dell'immagine
+  special?: BossSpecial;  // mossa speciale ogni N turni
+  weakMagic?: boolean;    // Scintilla fa danno ×1,5
+  drop?: string;          // oggetto lasciato alla sconfitta
 }
 
 export const MONSTERS: Record<string, MonsterDef> = {
@@ -237,7 +273,33 @@ export const MONSTERS: Record<string, MonsterDef> = {
   custode: {
     id: 'custode', name: "Custode dell'Astrolabio", plural: "Custode dell'Astrolabio", unknownName: 'colosso di ottone',
     hp: [1, 1, 64], def: 5, atk: 5, dmg: [2, 6, 0], attacks: 2, xp: 400, gold: [10, 10, 100], count: [1, 1], level: 6, pr: 20,
-    ability: 'boss',
+    ability: 'boss', drop: 'rel_argento',
+    special: { every: 3, kind: 'aoe', dice: [1, 6, 1], text: 'scatena un lampo verde!' },
+  },
+  // le quattro Vestigia dell'Atrio: incarnazioni delle classi base
+  vguerriero: {
+    id: 'vguerriero', name: 'Vestigia del Guerriero', plural: 'Vestigia del Guerriero', unknownName: 'armatura vuota',
+    hp: [1, 1, 40], def: 4, atk: 5, dmg: [1, 8, 1], attacks: 2, xp: 150, gold: [5, 10, 20], count: [1, 1], level: 4, pr: 12,
+    ability: 'boss', sprite: 'minatore', tint: 0xff9a7a, drop: 'cuore_guerriero',
+    special: { every: 3, kind: 'front', dice: [1, 6, 0], text: 'compie un fendente circolare!' },
+  },
+  vmago: {
+    id: 'vmago', name: 'Vestigia del Mago', plural: 'Vestigia del Mago', unknownName: 'veste fluttuante',
+    hp: [1, 1, 28], def: 8, atk: 3, dmg: [1, 4, 0], attacks: 1, xp: 150, gold: [5, 10, 20], count: [1, 1], level: 4, pr: 12,
+    ability: 'boss', sprite: 'falena', tint: 0xa89aff, drop: 'cuore_mago', weakMagic: true,
+    special: { every: 2, kind: 'aoe', dice: [1, 6, 0], text: 'evoca una pioggia di scintille!' },
+  },
+  vsacerdote: {
+    id: 'vsacerdote', name: 'Vestigia del Sacerdote', plural: 'Vestigia del Sacerdote', unknownName: 'statua orante',
+    hp: [1, 1, 36], def: 5, atk: 3, dmg: [1, 6, 0], attacks: 1, xp: 150, gold: [5, 10, 20], count: [1, 1], level: 4, pr: 12,
+    ability: 'boss', sprite: 'custode', tint: 0xfff0a0, drop: 'cuore_sacerdote',
+    special: { every: 3, kind: 'heal', dice: [2, 6, 2], text: 'intona una litania e si risana.' },
+  },
+  vladro: {
+    id: 'vladro', name: 'Vestigia del Ladro', plural: 'Vestigia del Ladro', unknownName: 'ombra acquattata',
+    hp: [1, 1, 30], def: 7, atk: 5, dmg: [1, 6, 0], attacks: 2, xp: 150, gold: [5, 10, 20], count: [1, 1], level: 4, pr: 12,
+    ability: 'boss', sprite: 'mastino', tint: 0x8a8ad0, drop: 'cuore_ladro',
+    special: { every: 3, kind: 'back', dice: [1, 6, 1], text: 'svanisce e colpisce la seconda fila!' },
   },
 };
 

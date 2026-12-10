@@ -16,7 +16,10 @@ export class DungeonView {
   private doors = new Map<string, THREE.Object3D>();
   private chests = new Map<string, THREE.Object3D>();
   private traps = new Map<string, THREE.Mesh>();
-  private bossSprite?: THREE.Sprite;
+  private bossSprites = new Map<string, THREE.Sprite>();
+  private level = new THREE.Group();
+  /** Boss sul posto: cella -> aspetto (sprite e tinta). */
+  bossLook: (key: string) => { sprite: string; tint: number } = () => ({ sprite: 'custode', tint: 0xbbbbbb });
   private monsterSprites: THREE.Sprite[] = [];
   private anim?: { from: THREE.Vector3; to: THREE.Vector3; yaw0: number; yaw1: number; t: number; dur: number; done: () => void };
   private shake = 0;
@@ -33,10 +36,22 @@ export class DungeonView {
     this.scene.add(new THREE.AmbientLight(0x5a5a70, 0.25));
     this.torch = new THREE.PointLight(0xffa860, 6, 14, 1.4);
     this.scene.add(this.torch);
+    this.scene.add(this.level);
     this.build();
     this.resize();
     window.addEventListener('resize', () => this.resize());
     this.renderer.setAnimationLoop(() => this.frame());
+  }
+
+  /** Cambia livello: ricostruisce la geometria con una nuova mappa. */
+  setMap(map: string[]) {
+    this.map = map;
+    this.scene.remove(this.level);
+    this.level.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
+    this.level = new THREE.Group();
+    this.scene.add(this.level);
+    this.doors.clear(); this.chests.clear(); this.traps.clear(); this.bossSprites.clear();
+    this.build();
   }
 
   resize() {
@@ -68,7 +83,7 @@ export class DungeonView {
       const m = new THREE.Mesh(geo, wallMat);
       m.position.set((x1 + x2) / 2, WALL_H / 2, (z1 + z2) / 2);
       m.rotation.y = Math.atan2(-(z2 - z1), x2 - x1);
-      this.scene.add(m);
+      this.level.add(m);
     };
     const floored = new Set<string>();
     const addFloor = (x: number, y: number) => {
@@ -77,10 +92,10 @@ export class DungeonView {
       floored.add(k);
       const floor = new THREE.Mesh(flatGeo, floorMat);
       floor.rotation.x = -Math.PI / 2; floor.position.set(x * CELL, 0, y * CELL);
-      this.scene.add(floor);
+      this.level.add(floor);
       const ceil = new THREE.Mesh(flatGeo, ceilMat);
       ceil.rotation.x = Math.PI / 2; ceil.position.set(x * CELL, WALL_H, y * CELL);
-      this.scene.add(ceil);
+      this.level.add(ceil);
     };
 
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -102,29 +117,36 @@ export class DungeonView {
         const door = new THREE.Mesh(new THREE.BoxGeometry(CELL, WALL_H, 0.12), doorMat);
         door.position.set(cx, WALL_H / 2, cz);
         if (!ns) door.rotation.y = Math.PI / 2;
-        this.scene.add(door);
+        this.level.add(door);
         this.doors.set(key, door);
       } else if (ch === 'T') {
         const t = new THREE.Mesh(flatGeo, trapMat);
         t.rotation.x = -Math.PI / 2; t.position.set(cx, 0.01, cz); t.visible = false;
-        this.scene.add(t); this.traps.set(key, t);
+        this.level.add(t); this.traps.set(key, t);
       } else if (ch === 'C') {
         const g = new THREE.Group();
         const box = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 0.5), chestMat);
         box.position.y = 0.25; g.add(box);
         g.position.set(cx, 0, cz - 0.3);
-        this.scene.add(g); this.chests.set(key, g);
+        this.level.add(g); this.chests.set(key, g);
       } else if (ch === '<') {
-        this.addLadder(cx, cz);
+        this.addLadder(cx, cz, 0xcfe0ff);
+      } else if (ch === '>') {
+        this.addLadder(cx, cz, 0xff7040);
+      } else if (ch === 'P') {
+        const m = new THREE.Mesh(flatGeo, new THREE.MeshBasicMaterial({ color: 0x5aff6a, transparent: true, opacity: 0.18 }));
+        m.rotation.x = -Math.PI / 2; m.position.set(cx, 0.02, cz);
+        this.level.add(m);
       } else if (ch === 'B') {
-        const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.monsterTexture('custode'), color: 0xbbbbbb }));
+        const look = this.bossLook(key);
+        const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.monsterTexture(look.sprite), color: look.tint }));
         s.scale.set(2.0, 2.0, 1); s.position.set(cx, 1.0, cz);
-        this.scene.add(s); this.bossSprite = s;
+        this.level.add(s); this.bossSprites.set(key, s);
       }
     }
   }
 
-  private addLadder(cx: number, cz: number) {
+  private addLadder(cx: number, cz: number, light: number) {
     const wood = new THREE.MeshLambertMaterial({ color: 0x5a3c22 });
     const g = new THREE.Group();
     for (const s of [-0.3, 0.3]) {
@@ -136,18 +158,18 @@ export class DungeonView {
       rung.position.set(0, 0.2 + i * 0.3, 0); g.add(rung);
     }
     g.position.set(cx, 0, cz - 0.75);
-    this.scene.add(g);
+    this.level.add(g);
     // luce del giorno che filtra dall'alto
-    const day = new THREE.PointLight(0xcfe0ff, 4, 5, 1.2);
+    const day = new THREE.PointLight(light, 4, 5, 1.2);
     day.position.set(cx, WALL_H - 0.2, cz);
-    this.scene.add(day);
+    this.level.add(day);
   }
 
-  setState(opened: Set<string>, chests: Set<string>, traps: Set<string>, bossAlive: boolean) {
+  setState(opened: Set<string>, chests: Set<string>, traps: Set<string>, bossAlive: (key: string) => boolean) {
     this.doors.forEach((d, k) => (d.visible = !opened.has(k)));
     this.chests.forEach((c, k) => (c.visible = !chests.has(k)));
     this.traps.forEach((t, k) => (t.visible = traps.has(k)));
-    if (this.bossSprite) this.bossSprite.visible = bossAlive;
+    this.bossSprites.forEach((b, k) => (b.visible = bossAlive(k)));
   }
 
   place(x: number, y: number, dir: number) {
@@ -171,23 +193,23 @@ export class DungeonView {
   bump() { this.shake = 0.12; }
   hit() { this.shake = 0.3; }
 
-  showMonsters(groups: { id: string; alive: number }[]) {
+  showMonsters(groups: { id: string; alive: number; boss?: boolean; sprite?: string; tint?: number }[]) {
     this.monsterSprites.forEach(s => this.scene.remove(s));
     this.monsterSprites = [];
     const n = groups.length;
     groups.forEach((g, i) => {
       if (g.alive <= 0) return;
-      const boss = g.id === 'custode';
-      const mat = new THREE.SpriteMaterial({ map: T.monsterTexture(g.id), depthTest: false, transparent: true });
+      const boss = !!g.boss;
+      const mat = new THREE.SpriteMaterial({ map: T.monsterTexture(g.sprite ?? g.id), depthTest: false, transparent: true });
       const s = new THREE.Sprite(mat);
       const size = boss ? 0.95 : 0.5 + Math.min(g.alive, 4) * 0.03;
       s.scale.set(size, size, 1);
       s.renderOrder = 10;
-      s.userData = { slot: (i - (n - 1) / 2) * 0.62, base: boss ? 0.92 : 0.88, flash: 0, size };
+      s.userData = { slot: (i - (n - 1) / 2) * 0.62, base: boss ? 0.92 : 0.88, flash: 0, size, tint: new THREE.Color(g.tint ?? 0xffffff) };
       this.scene.add(s);
       this.monsterSprites.push(s);
     });
-    if (this.bossSprite && groups.some(g => g.id === 'custode')) this.bossSprite.visible = false;
+    if (groups.some(g => g.boss)) this.bossSprites.forEach(b => (b.visible = false));
   }
 
   flashMonster(i: number) {
@@ -229,13 +251,14 @@ export class DungeonView {
       s.scale.set(u.size * Math.min(asp, 1.4), u.size * Math.min(1, 1.4 / asp), 1);
       s.position.y = u.base + Math.sin(time * 2 + i) * 0.015;
       if (u.flash > 0) { u.flash -= dt; (s.material as THREE.SpriteMaterial).color.setRGB(1, 0.3, 0.3); }
-      else (s.material as THREE.SpriteMaterial).color.setRGB(1, 1, 1);
+      else (s.material as THREE.SpriteMaterial).color.copy(u.tint);
     });
-    if (this.bossSprite?.visible) {
-      const asp = (this.bossSprite.material as THREE.SpriteMaterial).map?.userData.aspect ?? 1;
-      this.bossSprite.scale.set(2.0 * Math.min(asp, 1), 2.0 * Math.min(1, 1 / asp), 1);
-      this.bossSprite.position.y = 1.0 + Math.sin(time * 1.5) * 0.04;
-    }
+    this.bossSprites.forEach(b => {
+      if (!b.visible) return;
+      const asp = (b.material as THREE.SpriteMaterial).map?.userData.aspect ?? 1;
+      b.scale.set(2.0 * Math.min(asp, 1), 2.0 * Math.min(1, 1 / asp), 1);
+      b.position.y = 1.0 + Math.sin(time * 1.5) * 0.04;
+    });
     this.renderer.render(this.scene, this.camera);
   }
 }

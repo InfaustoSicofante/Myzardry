@@ -70,7 +70,7 @@ export class Combat {
     const best = Math.max(...this.party.filter(canAct).map(c => statBonus(c.stats.des) + statBonus(c.stats.fort)));
     const boss = this.groups.some(g => g.def.ability === 'boss');
     if (!boss && chance(55 + best * 8)) { sfx('step', 1); sfx('step', 1, 0.25); sfx('step', 1, 0.5); this.h.log('Il party si dilegua nel buio.', 'good'); return 'fled'; }
-    this.h.log(boss ? 'Il Custode sbarra ogni via di fuga!' : 'La fuga fallisce!', 'bad');
+    this.h.log(boss ? 'Il guardiano sbarra ogni via di fuga!' : 'La fuga fallisce!', 'bad');
     await this.monstersAct();
     return this.endRound();
   }
@@ -166,7 +166,8 @@ export class Combat {
       const gi = this.retarget(a.target); if (gi < 0) return;
       const g = this.groups[gi]; const m = g.mons.find(x => x.hp > 0)!;
       sfx('fire');
-      const dmg = roll([has(c, 'fiamma') ? 3 : 2, 6, Math.max(0, statBonus(c.stats.men))]);
+      let dmg = roll([has(c, 'fiamma') ? 3 : 2, 6, Math.max(0, statBonus(c.stats.men))]);
+      if (g.def.weakMagic) { dmg = Math.floor(dmg * 1.5); this.h.log('La magia la ferisce più delle armi!', 'magic'); }
       m.hp -= dmg; m.asleep = false; this.h.flashMonster(gi);
       this.h.log(`Le fiamme bruciano per ${dmg} danni.`);
       if (m.hp <= 0) { sfx('mdie', 0.8, 0.5); this.h.log('Il bersaglio si riduce in cenere.', 'good'); }
@@ -211,11 +212,23 @@ export class Combat {
 
   private async monsterAct(g: Group) {
     const name = this.known.has(g.def.id) ? g.def.name : g.def.unknownName;
-    if (g.def.ability === 'boss' && ++this.bossTurn % 3 === 0) {
-      sfx('lightning');
-      this.h.log(`${name} scatena un lampo verde!`, 'bad');
+    const sp = g.def.special;
+    if (sp && ++this.bossTurn % sp.every === 0) {
+      this.h.log(`${name} ${sp.text}`, 'bad');
+      if (sp.kind === 'heal') {
+        sfx('heal');
+        const m = g.mons.find(x => x.hp > 0)!;
+        const h = roll(sp.dice);
+        m.hp = Math.min(m.maxHp, m.hp + h);
+        this.h.log(`Recupera ${h} PV.`, 'dim');
+        return;
+      }
+      sfx(sp.kind === 'aoe' ? 'lightning' : 'crit');
       this.h.partyHit();
-      for (const c of this.party) if (alive(c)) this.damage(c, roll([1, 6, 1]));
+      const front = frontRow(this.party);
+      const targets = this.party.map((c, i) => ({ c, i })).filter(({ c, i }) => alive(c) &&
+        (sp.kind === 'aoe' || (sp.kind === 'front' ? front.includes(i) : !front.includes(i))));
+      for (const { c } of (targets.length ? targets : this.party.map(c => ({ c })).filter(e => alive(e.c)))) this.damage(c, roll(sp.dice));
       return;
     }
     if (g.def.ability === 'sleep' && chance(25)) {
