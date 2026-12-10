@@ -38,6 +38,6 @@ Ogni push su `main` produce lo zip nella scheda Actions; ogni tag `v*` lo pubbli
 
 ## Piani
 
-`src/levels.ts` definisce i piani: 0 = Atrio delle Vestigia (4 ali con prove e i boss Vestigia delle classi base), 1 = Piano 1. Caratteri di mappa: `#` muro, `.` pavimento, `<` su, `>` giù, `D` porta, `T` trappola, `C` scrigno, `B` boss (quale: `bosses`), `F` scontro fisso (`fights`), `P` miasma, `\` `/` diagonali, `L` leva.
+`src/levels.ts` definisce i piani: il tempio ha due piani, 0 = Atrio delle Vestigia (4 boss che lasciano i Cuori delle classi base) e 1 = Sacrario delle Vestigia (4 Vestigia Antiche che lasciano i Cuori avanzati); sotto, 2 = Piano 1. I salvataggi senza `layout: 2` vengono convertiti (vecchio piano 1 → 2). Caratteri di mappa: `#` muro, `.` pavimento, `<` su, `>` giù, `D` porta, `T` trappola, `C` scrigno, `B` boss (quale: `bosses`), `F` scontro fisso (`fights`), `P` miasma, `\` `/` diagonali, `L` leva.
 
-Sezioni rotanti: `rotors: [{ lever: "x,y", x, y, size }]` nel LevelDef. Il quadrato size×size con angolo in alto a sinistra (x, y) ruota di 90° in senso orario ogni volta che si preme Invio sulla leva; dentro il quadrato vanno solo `#`, `.`, `\` e `/` (le diagonali si scambiano ruotando). I quarti di giro si salvano per piano (`floors[n].rot`). Esempio: Piano 1, leva in (10,4).
+Sezioni rotanti: `rotors: [{ lever: "x,y", x, y, size }]` nel LevelDef. Il quadrato size×size con angolo in alto a sinistra (x, y) ruota di 90° in senso orario ogni volta che si preme Invio sulla leva; dentro il quadrato vanno solo `#`, `.`, `\` e `/` (le diagonali si scambiano ruotando). I quarti di giro si salvano per piano (`floors[n].rot`). Esempi: Piano 1 leva in (10,4), Sacrario leva in (13,9).

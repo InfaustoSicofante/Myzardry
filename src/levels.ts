@@ -64,6 +64,31 @@ const ATRIO = [
   '###################',
 ];
 
+// Piano 1 del tempio: il Sacrario delle Vestigia, sotto l'Atrio. Le Vestigia Antiche lasciano i Cuori avanzati.
+// Nord: Guerriero (due scontri doppi) · Ovest: Ladro (corridoio diagonale e trappole) · Est: Mago (una leva fa
+// ruotare la sezione che sbarra l'ala) · Sud: Sacerdote (miasma piu' lungo con uno scontro in mezzo).
+const SACRARIO = [
+  '###################',
+  '#########B#########',
+  '#########.#########',
+  '#########F#########',
+  '#########.#########',
+  '#########F#########',
+  '#########D#########',
+  '#######<....#######',
+  '#######.....###.###',
+  '####..D.....DL#.#.#',
+  '###/###.....###.#F#',
+  '##/####C...>#####.#',
+  '#.#######D#######B#',
+  '#T#######P#########',
+  '#.#######P#########',
+  '#T#######F#########',
+  '#F#######P#########',
+  '#B#######B#########',
+  '###################',
+];
+
 export const LEVELS: Record<number, LevelDef> = {
   0: {
     name: 'Atrio delle Vestigia',
@@ -79,10 +104,27 @@ export const LEVELS: Record<number, LevelDef> = {
     wings: { '9,1': 'Prova della Forza', '1,9': "Prova dell'Astuzia", '17,9': 'Prova del Sapere', '9,17': 'Prova della Fede' },
   },
   1: {
+    name: 'Sacrario delle Vestigia',
+    map: SACRARIO,
+    start: { x: 7, y: 7, dir: 2 },
+    arrive: { x: 11, y: 11, dir: 6 },
+    up: 0, down: 2,
+    bosses: { '9,1': 'vguerriero2', '1,17': 'vladro2', '17,12': 'vmago2', '9,17': 'vsacerdote2' },
+    fights: {
+      '9,3': ['minatore', 'minatore'], '9,5': ['mastino', 'mastino'], '17,10': ['falena', 'falena', 'falena'],
+      '9,15': ['minatore', 'guscio'], '1,16': ['mastino', 'mastino'],
+    },
+    chests: { '7,11': 'rel_ottone' },
+    random: ['minatore', 'mastino', 'falena', 'guscio'],
+    rate: 6,
+    wings: { '9,1': 'Seconda prova della Forza', '1,17': "Seconda prova dell'Astuzia", '17,12': 'Seconda prova del Sapere', '9,17': 'Seconda prova della Fede' },
+    rotors: [{ lever: '13,9', x: 14, y: 8, size: 3 }],
+  },
+  2: {
     name: 'Piano 1',
     map: FLOOR1,
     start: { x: 1, y: 1, dir: 4 },
-    up: 0,
+    up: 1,
     bosses: { '14,7': 'custode' },
     fights: {},
     rotors: [{ lever: '10,4', x: 6, y: 3, size: 3 }],

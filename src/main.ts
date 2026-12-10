@@ -10,7 +10,7 @@ import { ambience, heartbeat, initAudio, sfx, toggleMute } from './audio';
 
 const SAVE_KEY = 'morvane-save-v1';
 let migrated = false;
-// livello corrente (0 = Atrio delle Vestigia, 1 = Piano 1)
+// livello corrente (0 = Atrio delle Vestigia, 1 = Sacrario delle Vestigia, 2 = Piano 1)
 let MAP = LEVELS[0].map;
 let H = MAP.length, W = MAP[0].length;
 const lvl = () => LEVELS[s.floor];
@@ -24,7 +24,7 @@ interface Save {
   x: number; y: number; dir: number;
   opened: string[]; chests: string[]; traps: string[]; explored: string[];
   bossDead: boolean; known: string[]; fast: boolean;
-  floor: number; floors: Record<string, FloorState>; bosses: string[];
+  floor: number; floors: Record<string, FloorState>; bosses: string[]; layout?: number;
   v: number; // 2 = direzioni a 8 passi, 3 = classe unica Avventuriero
 }
 
@@ -41,7 +41,7 @@ function newGame(): Save {
   return {
     party, inv: ['rel_legno'], gold: 120, where: 'town', x: LEVELS[0].start.x, y: LEVELS[0].start.y, dir: LEVELS[0].start.dir,
     opened: [], chests: [], traps: [], explored: [], bossDead: false, known: [], fast: false, v: 3,
-    floor: 0, floors: {}, bosses: [],
+    floor: 0, floors: {}, bosses: [], layout: 2,
   };
 }
 /** Carica nei set lo stato del piano corrente. */
@@ -91,6 +91,12 @@ function load(): boolean {
       s.floor = data.where === 'dungeon' ? 1 : 0;
       s.bosses = data.bossDead ? ['custode'] : [];
       if (!s.inv.some(i => i.startsWith('rel_'))) s.inv.push('rel_legno');
+    }
+    // dal Sacrario delle Vestigia: il Piano 1 passa dalla chiave 1 alla 2
+    if ((data.layout ?? 1) < 2) {
+      if (s.floors[1]) { s.floors[2] = s.floors[1]; delete s.floors[1]; }
+      if (s.floor === 1) s.floor = 2;
+      s.layout = 2;
     }
     // dalla versione con le Vestigia: accessorio e Cuore diventano Vestigia I e II, classi rinominate
     const ren = (x: string) => ({ alfiere: 'saggio', ninja: 'ombra', signore: 'paladino', cuore_alfiere: 'cuore_saggio', cuore_ninja: 'cuore_ombra', cuore_signore: 'cuore_paladino' } as Record<string, string>)[x] ?? x;
@@ -507,8 +513,13 @@ function afterRound(res: 'win' | 'lose' | 'continue') {
       log(`Ottenuto: ${d.name}${d.slot === 'vestigia' ? ' (Vestigia: va incastonata in un reliquiario)' : ''}. È nello zaino.`, 'magic');
     }
   }
-  if (Object.values(LEVELS[0].bosses).every(b => s.bosses.includes(b)) && combat!.groups.some(g => g.def.id.startsWith('v') && g.def.ability === 'boss'))
-    log("Tutte e quattro le prove dell'Atrio sono superate.", 'gold');
+  const vest = (n: number) => Object.values(LEVELS[n].bosses);
+  if (combat!.groups.some(g => g.def.id.startsWith('v') && g.def.ability === 'boss')) {
+    if ([0, 1].every(n => vest(n).every(b => s.bosses.includes(b))))
+      log('Tutte e otto le Vestigia sono state vinte: il tempio tace.', 'gold');
+    else if (vest(s.floor).every(b => s.bosses.includes(b)))
+      log(`${lvl().name}: tutte e quattro le prove sono superate.`, 'gold');
+  }
   endCombat(true);
 }
 
@@ -646,7 +657,7 @@ window.addEventListener('keydown', e => {
     q: [0, -1], arrowleft: [0, -1], e: [0, 1], arrowright: [0, 1],
   };
   if (moves[k]) { e.preventDefault(); const [rel, turn] = moves[k]; step(rel, turn); return; }
-  if (k === 'm') { sfx('map'); mode = 'automap'; $('automap').classList.remove('hidden'); drawMap($('automap').querySelector('canvas')!, 32, false); return; }
+  if (k === 'm') { sfx('map'); mode = 'automap'; $('automap').classList.remove('hidden'); $('automap').querySelector('h2')!.textContent = `Mappa – ${lvl().name}`; drawMap($('automap').querySelector('canvas')!, 32, false); return; }
   if (k === 'p') { s.where = 'dungeon'; save(); return; }
   if (k === 'i') { sfx('menu'); mode = 'equip'; openEquip(s, () => { mode = 'explore'; renderParty(); renderHud(); }); return; }
   if (k === 'enter' && MAP[s.y][s.x] === 'L') { pullLever(); return; }
