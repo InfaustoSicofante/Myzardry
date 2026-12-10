@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test:labirinto": "rolldown tools/test-labyrinth.ts --file node_modules/.cache/test-labyrinth.mjs --platform node --silent && node node_modules/.cache/test-labyrinth.mjs"
+    "test:labirinto": "rolldown tools/test-labyrinth.ts --file node_modules/.cache/test-labyrinth.mjs --platform node > /dev/null && node node_modules/.cache/test-labyrinth.mjs"
   },
   "keywords": [],
   "author": "",

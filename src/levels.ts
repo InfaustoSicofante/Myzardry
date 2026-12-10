@@ -17,6 +17,7 @@ export interface LevelDef {
   rate: number;                         // probabilita' di incontro per passo (%)
   wings?: Record<string, string>;       // cella del boss -> nome della prova, per i messaggi
   rotors?: Rotor[];                     // sezioni quadrate che ruotano di 90° azionando una leva 'L'
+  noMap?: boolean;                      // la mappa automatica non registra nulla (Idolo dell'Oblio)
 }
 
 /** Sezione rotante: il quadrato size x size con angolo in alto a sinistra (x, y) ruota in senso orario

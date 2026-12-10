@@ -18,7 +18,49 @@ export const RULES = {
   traps: 2,            // trappole alla profondita' 1 (+1 per profondita'), mai vicino alla partenza
   fightPerRoom: true,  // uno scontro fisso al centro di ogni stanza
   rate: 6,             // incontri casuali per passo (%) alla profondita' 1 (+1 per profondita')
+  tierBonus: 0,        // mostri come se si fosse N profondita' piu' in basso
+  richLoot: false,     // tutti gli scrigni pescano dai premi
+  prizes: 1,           // scrigni con un premio (nei vicoli piu' lontani)
+  miasma: 0,           // caselle di miasma nei corridoi
+  noMap: false,        // la mappa automatica non registra nulla
 };
+export type Rules = typeof RULES;
+
+// ---- Idoli ---------------------------------------------------------------
+// Si offrono all'altare prima di entrare (al massimo MAX_IDOLS, si consumano): ognuno impone una regola al labirinto.
+export interface IdolDef { name: string; rule: string; price: number; excl?: string; apply: (r: Rules) => void }
+export const MAX_IDOLS = 3;
+export const IDOLS: Record<string, IdolDef> = {
+  A: { name: 'Idolo della Vastità', rule: 'Labirinto molto più grande (+8 caselle per lato)', price: 40, excl: 'B', apply: r => { r.size += 8; r.maxSize += 8; r.rooms = [r.rooms[0] + 1, r.rooms[1] + 2]; } },
+  B: { name: "Idolo dell'Angustia", rule: 'Labirinto piccolo (13×13), al massimo una stanza', price: 30, excl: 'A', apply: r => { r.size = 13; r.sizePerDepth = 2; r.maxSize = 17; r.rooms = [0, 1]; } },
+  C: { name: 'Idolo del Filo', rule: 'Nessun anello: una sola strada per ogni punto', price: 30, excl: 'D', apply: r => { r.loops = 0; } },
+  D: { name: 'Idolo dei Crocevia', rule: 'Molti anelli: quasi nessun vicolo cieco', price: 30, excl: 'C', apply: r => { r.loops = 0.85; } },
+  E: { name: 'Idolo delle Sale', rule: 'Da 5 a 7 stanze, ognuna con il suo scontro', price: 50, apply: r => { r.rooms = [5, 7]; } },
+  F: { name: 'Idolo della Cupidigia', rule: 'Il doppio degli scrigni, ma più incontri casuali', price: 60, apply: r => { r.chests *= 2; r.rate += 4; } },
+  G: { name: 'Idolo delle Insidie', rule: 'Il triplo delle trappole, due premi invece di uno', price: 50, apply: r => { r.traps *= 3; r.prizes = 2; } },
+  H: { name: 'Idolo del Sangue', rule: 'Mostri di una profondità più forti, tutti gli scrigni sono premi', price: 80, apply: r => { r.tierBonus += 1; r.richLoot = true; } },
+  J: { name: 'Idolo della Quiete', rule: 'Nessun incontro casuale: solo gli scontri fissi', price: 70, apply: r => { r.rate = -99; } },
+  K: { name: 'Idolo del Miasma', rule: 'Corridoi invasi dal miasma, uno scrigno in più', price: 30, apply: r => { r.miasma = 8; r.chests += 1; } },
+  L: { name: "Idolo dell'Oblio", rule: 'La mappa non registra nulla: si va a memoria, un premio in più', price: 40, apply: r => { r.noMap = true; r.prizes += 1; } },
+};
+/** Lettere degli idoli in ordine, senza doppioni, senza esclusi a vicenda, al massimo MAX_IDOLS. */
+export function normIdols(code: string) {
+  const out: string[] = [];
+  for (const c of code.toUpperCase()) if (IDOLS[c] && !out.includes(c) && !out.some(o => IDOLS[o].excl === c) && out.length < MAX_IDOLS) out.push(c);
+  return out.sort().join('');
+}
+export function rulesFor(idols: string): Rules {
+  const r: Rules = { ...RULES, rooms: [...RULES.rooms] as [number, number] } as Rules;
+  for (const c of normIdols(idols)) IDOLS[c].apply(r);
+  return r;
+}
+/** Codice da annotare: seme e idoli, es. K3F9QA-CH. */
+export const labyCode = (seed: string, idols: string) => (idols ? `${seed}-${idols}` : seed);
+export function parseCode(code: string): { seed: string; idols: string } | null {
+  const [a, b = ''] = code.trim().split(/[-\s]+/);
+  const seed = normSeed(a ?? '');
+  return seed ? { seed, idols: normIdols(b) } : null;
+}
 
 // ---- Seme ----------------------------------------------------------------
 const ALPHA = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // niente 0/O e 1/I per leggerlo senza equivoci
@@ -65,19 +107,22 @@ const PRIZE = ['lama', 'anello', 'arco', 'elmo', 'tunica', 'oro:150'];
 const tier = <T>(t: T[], depth: number) => t[Math.min(depth, t.length) - 1];
 
 // ---- Generazione ---------------------------------------------------------
-export function labyName(seed: string, depth: number) { return `Labirinto Mutevole ${depth > 1 ? `(prof. ${depth}) ` : ''}· ${seed}`; }
+export function labyName(seed: string, depth: number, idols = '') { return `Labirinto Mutevole ${depth > 1 ? `(prof. ${depth}) ` : ''}· ${labyCode(seed, idols)}`; }
 
 /** Genera il labirinto; se per qualche seme un controllo fallisse, prova le varianti seme#1, seme#2... */
-export function generateLabyrinth(seed: string, depth = 1): LevelDef {
+export function generateLabyrinth(seed: string, depth = 1, idols = ''): LevelDef {
+  idols = normIdols(idols);
   for (let attempt = 0; attempt < 20; attempt++) {
-    const def = build(seed, depth, attempt);
+    const def = build(seed, depth, attempt, idols);
     if (!checkLevel(def).some(p => p.level === 'err')) return def;
   }
   throw new Error(`Labirinto non valido per il seme ${seed}`);
 }
 
-function build(seed: string, depth: number, attempt: number): LevelDef {
-  const rnd = prng(hash(`${seed}/${depth}/${attempt}`));
+function build(seed: string, depth: number, attempt: number, idols: string): LevelDef {
+  const RULES = rulesFor(idols);
+  const rnd = prng(hash(`${seed}/${depth}/${attempt}/${idols}`));
+  const mt = depth + RULES.tierBonus; // profondita' dei mostri
   const ri = (n: number) => Math.floor(rnd() * n);
   const pick = <T>(a: T[]) => a[ri(a.length)];
   const N = Math.min(RULES.maxSize, RULES.size + RULES.sizePerDepth * (depth - 1)) | 1;
@@ -145,10 +190,10 @@ function build(seed: string, depth: number, attempt: number): LevelDef {
   g[1][1] = '<';
   g[exit.y][exit.x] = '>';
   g[guard.y][guard.x] = 'F';
-  const fights: Record<string, string[]> = { [`${guard.x},${guard.y}`]: tier(GUARDIAN, depth) };
+  const fights: Record<string, string[]> = { [`${guard.x},${guard.y}`]: tier(GUARDIAN, mt) };
   if (RULES.fightPerRoom) for (const r of rooms) {
     const cx = r.x + (r.w >> 1), cy = r.y + (r.h >> 1);
-    g[cy][cx] = 'F'; fights[`${cx},${cy}`] = pick(tier(FIGHTS, depth));
+    g[cy][cx] = 'F'; fights[`${cx},${cy}`] = pick(tier(FIGHTS, mt));
   }
   const d2 = bfs(g.map(r => r.join('')), 1, 1);
   const deadEnds: [number, number][] = [];
@@ -158,11 +203,11 @@ function build(seed: string, depth: number, attempt: number): LevelDef {
   const chests: Record<string, string> = {};
   const nChests = RULES.chests + Math.floor((depth - 1) / 2);
   const shuffle = <T>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const j = ri(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  // il vicolo piu' lontano ha il premio; gli altri scrigni nei vicoli restanti, poi (se non bastano) nei corridoi
+  // i vicoli piu' lontani hanno i premi; gli altri scrigni nei vicoli restanti, poi (se non bastano) nei corridoi
   const extra = shuffle(Array.from({ length: N * N }, (_, i): [number, number] => [i % N, Math.floor(i / N)])
     .filter(([x, y]) => g[y][x] === '.' && !inRoom(x, y) && exits(x, y) === 2 && !near(x, y, { x: 1, y: 1 }, 3) && !near(x, y, guard, 1)));
-  [deadEnds[0], ...shuffle(deadEnds.slice(1)), ...extra].filter(Boolean).slice(0, nChests).forEach(([x, y], i) => {
-    g[y][x] = 'C'; chests[`${x},${y}`] = i === 0 ? pick(PRIZE) : pick(LOOT);
+  [...deadEnds.slice(0, RULES.prizes), ...shuffle(deadEnds.slice(RULES.prizes)), ...extra].filter(Boolean).slice(0, nChests).forEach(([x, y], i) => {
+    g[y][x] = 'C'; chests[`${x},${y}`] = i < RULES.prizes || RULES.richLoot ? pick(PRIZE) : rnd() < 0.15 ? `idolo:${pick(Object.keys(IDOLS))}` : pick(LOOT);
   });
   const corridor: [number, number][] = [];
   for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++)
@@ -171,17 +216,21 @@ function build(seed: string, depth: number, attempt: number): LevelDef {
     const [x, y] = corridor.splice(ri(corridor.length), 1)[0];
     g[y][x] = 'T';
   }
+  for (let i = 0; i < RULES.miasma && corridor.length; i++) {
+    const [x, y] = corridor.splice(ri(corridor.length), 1)[0];
+    g[y][x] = 'P';
+  }
 
   const map = g.map(r => r.join(''));
   // partenza: guardando verso l'unica direzione aperta
   const dir = [0, 2, 4, 6].find(d => canMove(map, 1, 1, d)) ?? 4;
   return {
-    name: labyName(seed, depth), map,
+    name: labyName(seed, depth, idols), map, noMap: RULES.noMap || undefined,
     start: { x: 1, y: 1, dir },
     up: 'town', down: LABY,
     bosses: {}, fights, chests,
-    random: tier(RANDOM, depth),
-    rate: RULES.rate + depth - 1,
+    random: tier(RANDOM, mt),
+    rate: Math.max(0, RULES.rate + depth - 1),
   };
 }
 

@@ -116,3 +116,8 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .screen .seedline button { flex: 1; }
 .screen .seedline input { width: 84px; padding: 6px 8px; background: #1a140f; color: var(--gold); border: 1px solid var(--line);
   font-family: inherit; letter-spacing: 2px; text-transform: uppercase; }
+.screen .box.altar { grid-template-columns: 1fr 320px; }
+.screen table.idols td { vertical-align: middle; padding: 5px 6px; }
+.screen table.idols tr.on td { background: rgba(216,180,90,0.08); }
+.screen table.idols .small, .screen .card .small { color: var(--dim); font-size: 12px; margin: 4px 0; }
+.screen table.idols .num { text-align: center; color: var(--gold); }
