@@ -112,3 +112,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .shoprow { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 1px solid #2c2318; padding: 5px 0; }
 .screen .shoprow button { width: auto; white-space: nowrap; margin: 0; }
 .equipbox .bad { color: var(--bad); }
+.screen .seedline { display: flex; gap: 6px; align-items: center; }
+.screen .seedline button { flex: 1; }
+.screen .seedline input { width: 84px; padding: 6px 8px; background: #1a140f; color: var(--gold); border: 1px solid var(--line);
+  font-family: inherit; letter-spacing: 2px; text-transform: uppercase; }

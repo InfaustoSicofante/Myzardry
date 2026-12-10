@@ -1,6 +1,7 @@
 // Abissi di Morvane – prototipo v0.1
 import { ABILITIES, ADVENTURER, Character, HEARTS, MONSTERS, itemDef, makeParty, xpForLevel } from './data';
 import { LEVELS, levelMap } from './levels';
+import { LABY, generateLabyrinth, newSeed, normSeed } from './labyrinth';
 import { openEquip, openShop } from './equip';
 import { DIRS, DungeonView } from './renderer';
 import { allowsDiagonal, canMove, diagSegments, isDiag, wallSegments } from './grid';
@@ -25,6 +26,7 @@ interface Save {
   opened: string[]; chests: string[]; traps: string[]; explored: string[];
   bossDead: boolean; known: string[]; fast: boolean;
   floor: number; floors: Record<string, FloorState>; bosses: string[];
+  laby?: { seed: string; depth: number }; // ultimo Labirinto Mutevole (seme e profondita')
   v: number; // 2 = direzioni a 8 passi, 3 = classe unica Avventuriero
 }
 
@@ -163,6 +165,7 @@ function renderHud() {
   $('hint').textContent = mode !== 'explore' ? ''
     : here === '<' ? (lvl().up === 'town' ? 'Scale verso Morvane – premi Invio per risalire' : `Scale verso ${LEVELS[lvl().up as number].name} – premi Invio`)
     : here === 'L' ? 'Una leva arrugginita – premi Invio per azionarla'
+    : here === '>' && s.floor === LABY ? `Il labirinto continua più in basso (profondità ${(s.laby?.depth ?? 1) + 1}) – premi Invio per scendere`
     : here === '>' ? `Scale verso ${LEVELS[lvl().down!].name} – premi Invio per scendere`
     : !isDiag(here) && allowsDiagonal(MAP, s.x, s.y) && s.dir % 2 === 0 ? 'Passaggio diagonale: ruota di 45° con Q/E'
     : '';
@@ -286,7 +289,10 @@ async function cellEvent(ch: string, k: string) {
     sets.chests.add(k);
     sfx('chest');
     const loot = lvl().chests[k];
-    if (loot) {
+    if (loot?.startsWith('oro:')) {
+      const gold = Number(loot.slice(4)) + roll([1, 10, 0]); s.gold += gold; sfx('gold', 1, 0.8);
+      log(`Nello scrigno: ${gold} monete d'oro.`, 'gold');
+    } else if (loot) {
       s.inv.push(loot); sfx('gold', 0.8, 0.8);
       log(`Nello scrigno: ${itemDef(loot).name}. È nello zaino.`, 'gold');
     } else if (k === '14,1') {
@@ -552,6 +558,9 @@ function renderTown() {
       <button data-k="1"><kbd>1</kbd>Locanda: riposa e sali di livello</button>
       <button data-k="2" ${dead.length ? '' : 'disabled'}><kbd>2</kbd>Tempio: resuscita i caduti${dead.length ? ` (${temple} oro)` : ''}</button>
       <button data-k="3" ${s.party.some(alive) ? '' : 'disabled'}><kbd>3</kbd>Scendi nell'Atrio delle Vestigia</button>
+      <button data-k="7" ${s.party.some(alive) ? '' : 'disabled'}><kbd>7</kbd>Labirinto Mutevole: cambia a ogni ingresso</button>
+      <div class="seedline"><button data-k="8" ${s.party.some(alive) ? '' : 'disabled'}><kbd>8</kbd>Rientra con il seme</button>
+        <input id="seed" maxlength="6" spellcheck="false" placeholder="seme" value="${s.laby?.seed ?? ''}"></div>
       <button data-k="4"><kbd>4</kbd>Bottega: compra e vendi equipaggiamento</button>
       <button data-k="5"><kbd>5</kbd>Equipaggiamento e abilità</button>
       <button data-k="6"><kbd>6</kbd>Nuova partita</button>
@@ -590,6 +599,20 @@ function townAction(k: string) {
     log("Scendete nell'Atrio delle Vestigia. Quattro ali, quattro prove.", 'dim');
     renderParty(); renderHud();
     return;
+  } else if (k === '7' || k === '8') {
+    if (!s.party.some(alive)) return;
+    let seed = newSeed();
+    if (k === '8') {
+      const typed = normSeed(($('seed') as HTMLInputElement | null)?.value ?? s.laby?.seed ?? '');
+      if (!typed) { townMsg = 'Il seme è di 6 caratteri (lettere e cifre 2-9, senza O, I, 0, 1).'; renderTown(); return; }
+      seed = typed;
+    }
+    $('town').classList.add('hidden');
+    townMsg = '';
+    s.where = 'dungeon';
+    enterLabyrinth(seed, 1);
+    sfx('descend', 0.9, 1.2); updateAmbience(); renderParty();
+    return;
   } else if (k === '4') {
     sfx('menu'); openShop(s, () => { save(true); renderTown(); }); return;
   } else if (k === '5') {
@@ -625,12 +648,13 @@ const HELP = `<b style="color:var(--gold)">Comandi</b><br>
 <kbd>V</kbd> velocità combattimento · <kbd>N</kbd> audio sì/no · <kbd>H</kbd> mostra/nascondi aiuto`;
 
 window.addEventListener('keydown', e => {
+  if ((e.target as HTMLElement)?.tagName === 'INPUT') { if (e.key === 'Enter') townAction('8'); return; }
   const k = e.key.toLowerCase();
   if (k === 'h') { sfx('menu', 0.6); $('help').classList.toggle('hidden'); return; }
   if (k === 'n') { log(toggleMute() ? 'Audio disattivato (N per riattivarlo).' : 'Audio attivato.', 'dim'); return; }
   if (k === 'v') { s.fast = !s.fast; log(`Velocità combattimento: ${s.fast ? 'veloce' : 'normale'}.`, 'dim'); if (mode === 'combat') renderMenu(); return; }
   if (mode === 'equip') return; // gestito dalla schermata
-  if (mode === 'town') { if (document.getElementById('equip')?.classList.contains('hidden') === false) return; if ('123456'.includes(k)) townAction(k); return; }
+  if (mode === 'town') { if (document.getElementById('equip')?.classList.contains('hidden') === false) return; if ('12345678'.includes(k)) townAction(k); return; }
   if (mode === 'gameover') { if (k === '1') $('go-load').click(); if (k === '2') $('go-new').click(); return; }
   if (mode === 'automap') { if (k === 'm' || k === 'escape') { sfx('map', 0.7); mode = 'explore'; $('automap').classList.add('hidden'); } return; }
   if (mode === 'combat') {
@@ -652,6 +676,7 @@ window.addEventListener('keydown', e => {
   if (k === 'enter' && MAP[s.y][s.x] === 'L') { pullLever(); return; }
   if (k === 'enter' && (MAP[s.y][s.x] === '<' || MAP[s.y][s.x] === '>')) {
     const L = lvl();
+    if (s.floor === LABY && MAP[s.y][s.x] === '>') { sfx('stairs'); enterLabyrinth(s.laby!.seed, s.laby!.depth + 1); return; }
     const dest = MAP[s.y][s.x] === '<' ? L.up : L.down;
     if (dest === undefined) return;
     sfx('stairs');
@@ -665,6 +690,23 @@ window.addEventListener('keydown', e => {
     renderHud();
   }
 });
+
+/** Entra nel Labirinto Mutevole: lo stesso seme e la stessa profondita' danno sempre lo stesso labirinto. */
+function enterLabyrinth(seed: string, depth: number) {
+  storeSets(); loadedFloor = null;
+  s.laby = { seed, depth };
+  LEVELS[LABY] = generateLabyrinth(seed, depth);
+  s.floors[LABY] = emptyFloor(); // ogni ingresso e' un labirinto nuovo: scrigni, porte e mappa azzerati
+  setLevel(LABY);
+  const p = LEVELS[LABY].start;
+  s.x = p.x; s.y = p.y; s.dir = p.dir;
+  mode = 'explore'; stepsSinceFight = 0;
+  view.place(s.x, s.y, s.dir); explore();
+  log(depth === 1
+    ? `Le pareti del Labirinto Mutevole si richiudono alle vostre spalle. Seme ${seed}: annotatelo per ritrovare questo percorso.`
+    : `Scendete più a fondo nel labirinto (profondità ${depth}). Le pareti si ricompongono.`, 'magic');
+  renderHud();
+}
 
 /** Aziona la leva sotto il gruppo: ogni sezione collegata ruota di 90° in senso orario. */
 function pullLever() {
@@ -682,6 +724,8 @@ function pullLever() {
 // ---- Avvio ---------------------------------------------------------------
 function boot() {
   $('help').innerHTML = HELP;
+  if (s.laby) LEVELS[LABY] = generateLabyrinth(s.laby.seed, s.laby.depth);
+  if (!LEVELS[s.floor]) { s.floor = 0; s.where = 'town'; }
   setLevel(s.floor);
   $('combat').classList.add('hidden');
   view.showMonsters([]);
