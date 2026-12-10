@@ -27,21 +27,22 @@ export const RULES = {
 export type Rules = typeof RULES;
 
 // ---- Idoli ---------------------------------------------------------------
-// Si offrono all'altare prima di entrare (al massimo MAX_IDOLS, si consumano): ognuno impone una regola al labirinto.
-export interface IdolDef { name: string; rule: string; price: number; excl?: string; apply: (r: Rules) => void }
+// Si trovano negli scrigni del labirinto e restano per sempre; se ne offrono fino a MAX_IDOLS all'altare
+// prima di entrare, e ognuno impone una regola al labirinto.
+export interface IdolDef { name: string; rule: string; excl?: string; apply: (r: Rules) => void }
 export const MAX_IDOLS = 3;
 export const IDOLS: Record<string, IdolDef> = {
-  A: { name: 'Idolo della Vastità', rule: 'Labirinto molto più grande (+8 caselle per lato)', price: 40, excl: 'B', apply: r => { r.size += 8; r.maxSize += 8; r.rooms = [r.rooms[0] + 1, r.rooms[1] + 2]; } },
-  B: { name: "Idolo dell'Angustia", rule: 'Labirinto piccolo (13×13), al massimo una stanza', price: 30, excl: 'A', apply: r => { r.size = 13; r.sizePerDepth = 2; r.maxSize = 17; r.rooms = [0, 1]; } },
-  C: { name: 'Idolo del Filo', rule: 'Nessun anello: una sola strada per ogni punto', price: 30, excl: 'D', apply: r => { r.loops = 0; } },
-  D: { name: 'Idolo dei Crocevia', rule: 'Molti anelli: quasi nessun vicolo cieco', price: 30, excl: 'C', apply: r => { r.loops = 0.85; } },
-  E: { name: 'Idolo delle Sale', rule: 'Da 5 a 7 stanze, ognuna con il suo scontro', price: 50, apply: r => { r.rooms = [5, 7]; } },
-  F: { name: 'Idolo della Cupidigia', rule: 'Il doppio degli scrigni, ma più incontri casuali', price: 60, apply: r => { r.chests *= 2; r.rate += 4; } },
-  G: { name: 'Idolo delle Insidie', rule: 'Il triplo delle trappole, due premi invece di uno', price: 50, apply: r => { r.traps *= 3; r.prizes = 2; } },
-  H: { name: 'Idolo del Sangue', rule: 'Mostri di una profondità più forti, tutti gli scrigni sono premi', price: 80, apply: r => { r.tierBonus += 1; r.richLoot = true; } },
-  J: { name: 'Idolo della Quiete', rule: 'Nessun incontro casuale: solo gli scontri fissi', price: 70, apply: r => { r.rate = -99; } },
-  K: { name: 'Idolo del Miasma', rule: 'Corridoi invasi dal miasma, uno scrigno in più', price: 30, apply: r => { r.miasma = 8; r.chests += 1; } },
-  L: { name: "Idolo dell'Oblio", rule: 'La mappa non registra nulla: si va a memoria, un premio in più', price: 40, apply: r => { r.noMap = true; r.prizes += 1; } },
+  A: { name: 'Idolo della Vastità', rule: 'Labirinto molto più grande (+8 caselle per lato)', excl: 'B', apply: r => { r.size += 8; r.maxSize += 8; r.rooms = [r.rooms[0] + 1, r.rooms[1] + 2]; } },
+  B: { name: "Idolo dell'Angustia", rule: 'Labirinto piccolo (13×13), al massimo una stanza', excl: 'A', apply: r => { r.size = 13; r.sizePerDepth = 2; r.maxSize = 17; r.rooms = [0, 1]; } },
+  C: { name: 'Idolo del Filo', rule: 'Nessun anello: una sola strada per ogni punto', excl: 'D', apply: r => { r.loops = 0; } },
+  D: { name: 'Idolo dei Crocevia', rule: 'Molti anelli: quasi nessun vicolo cieco', excl: 'C', apply: r => { r.loops = 0.85; } },
+  E: { name: 'Idolo delle Sale', rule: 'Da 5 a 7 stanze, ognuna con il suo scontro', apply: r => { r.rooms = [5, 7]; } },
+  F: { name: 'Idolo della Cupidigia', rule: 'Il doppio degli scrigni, ma più incontri casuali', apply: r => { r.chests *= 2; r.rate += 4; } },
+  G: { name: 'Idolo delle Insidie', rule: 'Il triplo delle trappole, due premi invece di uno', apply: r => { r.traps *= 3; r.prizes = 2; } },
+  H: { name: 'Idolo del Sangue', rule: 'Mostri di una profondità più forti, tutti gli scrigni sono premi', apply: r => { r.tierBonus += 1; r.richLoot = true; } },
+  J: { name: 'Idolo della Quiete', rule: 'Nessun incontro casuale: solo gli scontri fissi', apply: r => { r.rate = -99; } },
+  K: { name: 'Idolo del Miasma', rule: 'Corridoi invasi dal miasma, uno scrigno in più', apply: r => { r.miasma = 8; r.chests += 1; } },
+  L: { name: "Idolo dell'Oblio", rule: 'La mappa non registra nulla: si va a memoria, un premio in più', apply: r => { r.noMap = true; r.prizes += 1; } },
 };
 /** Lettere degli idoli in ordine, senza doppioni, senza esclusi a vicenda, al massimo MAX_IDOLS. */
 export function normIdols(code: string) {
@@ -207,7 +208,7 @@ function build(seed: string, depth: number, attempt: number, idols: string): Lev
   const extra = shuffle(Array.from({ length: N * N }, (_, i): [number, number] => [i % N, Math.floor(i / N)])
     .filter(([x, y]) => g[y][x] === '.' && !inRoom(x, y) && exits(x, y) === 2 && !near(x, y, { x: 1, y: 1 }, 3) && !near(x, y, guard, 1)));
   [...deadEnds.slice(0, RULES.prizes), ...shuffle(deadEnds.slice(RULES.prizes)), ...extra].filter(Boolean).slice(0, nChests).forEach(([x, y], i) => {
-    g[y][x] = 'C'; chests[`${x},${y}`] = i < RULES.prizes || RULES.richLoot ? pick(PRIZE) : rnd() < 0.15 ? `idolo:${pick(Object.keys(IDOLS))}` : pick(LOOT);
+    g[y][x] = 'C'; chests[`${x},${y}`] = i < RULES.prizes || RULES.richLoot ? pick(PRIZE) : rnd() < 0.25 ? `idolo:${pick(Object.keys(IDOLS))}` : pick(LOOT);
   });
   const corridor: [number, number][] = [];
   for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++)

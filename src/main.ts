@@ -291,9 +291,15 @@ async function cellEvent(ch: string, k: string) {
     sets.chests.add(k);
     sfx('chest');
     const loot = lvl().chests[k];
-    if (loot?.startsWith('idolo:')) {
-      const id = loot.slice(6); s.idols = s.idols ?? {}; s.idols[id] = (s.idols[id] ?? 0) + 1; sfx('gold', 0.8, 0.8);
-      log(`Nello scrigno: ${IDOLS[id].name} (${IDOLS[id].rule.toLowerCase()}). Si offre all'altare del labirinto.`, 'magic');
+    // un idolo gia' posseduto diventa uno di quelli che mancano; se ci sono tutti, oro
+    const missingIdols = Object.keys(IDOLS).filter(i => !owned(i));
+    const idol = loot?.startsWith('idolo:') ? (owned(loot.slice(6)) ? missingIdols[rand(missingIdols.length)] : loot.slice(6)) : undefined;
+    if (idol) {
+      s.idols = s.idols ?? {}; s.idols[idol] = 1; sfx('levelup', 0.8, 0.3);
+      log(`Nello scrigno: ${IDOLS[idol].name} (${IDOLS[idol].rule.toLowerCase()}). È vostro per sempre: si offre all'altare del labirinto.`, 'magic');
+    } else if (loot?.startsWith('idolo:')) {
+      const gold = 80 + roll([2, 10, 0]); s.gold += gold; sfx('gold', 1, 0.8);
+      log(`Nello scrigno: ${gold} monete d'oro (avete già tutti gli idoli).`, 'gold');
     } else if (loot?.startsWith('oro:')) {
       const gold = Number(loot.slice(4)) + roll([1, 10, 0]); s.gold += gold; sfx('gold', 1, 0.8);
       log(`Nello scrigno: ${gold} monete d'oro.`, 'gold');
@@ -621,21 +627,19 @@ let confirmNew = false;
 
 // ---- Altare degli Idoli ----------------------------------------------------
 let altar = false, altarMsg = '', chosen = '';
-const owned = (id: string) => s.idols?.[id] ?? 0;
+const owned = (id: string) => (s.idols?.[id] ?? 0) > 0;
 function renderAltar(t: HTMLElement) {
   const rows = Object.entries(IDOLS).map(([id, d]) => {
+    if (!owned(id)) return `<tr class="unk"><td><b>Idolo sconosciuto</b><div class="small">Si trova negli scrigni del labirinto</div></td><td></td></tr>`;
     const on = chosen.includes(id), blocked = !on && (chosen.length >= MAX_IDOLS || [...chosen].some(c => IDOLS[c].excl === id || d.excl === c));
     return `<tr class="${on ? 'on' : ''}"><td><b>${d.name}</b><div class="small">${d.rule}</div></td>
-      <td class="num">${owned(id)}</td>
-      <td><button class="tog ${on ? 'on' : ''}" data-t="${id}" ${(!owned(id) && !on) || blocked ? 'disabled' : ''}>${on ? 'Offerto' : 'Offri'}</button></td>
-      <td><button class="tog" data-b="${id}" ${s.gold < d.price ? 'disabled' : ''}>Compra ${d.price}</button></td></tr>`;
+      <td><button class="tog ${on ? 'on' : ''}" data-t="${id}" ${(!owned(id) && !on) || blocked ? 'disabled' : ''}>${!owned(id) ? 'Non trovato' : on ? 'Offerto' : 'Offri'}</button></td></tr>`;
   }).join('');
   t.innerHTML = `<div class="box altar">
     <h1>ALTARE DEL LABIRINTO</h1>
-    <div class="sub">Gli Idoli offerti impongono le loro regole al labirinto. Si consumano all'ingresso; al massimo ${MAX_IDOLS}.</div>
-    <div class="card"><table class="idols"><tr><th>Idolo</th><th>Hai</th><th></th><th></th></tr>${rows}</table></div>
+    <div class="sub">Gli Idoli offerti impongono le loro regole al labirinto (al massimo ${MAX_IDOLS}). Restano vostri: si trovano negli scrigni del labirinto.</div>
+    <div class="card"><table class="idols"><tr><th>Idoli trovati: ${Object.keys(IDOLS).filter(owned).length} di ${Object.keys(IDOLS).length}</th><th></th></tr>${rows}</table></div>
     <div class="card">
-      <div class="goldline">Oro del party: ${s.gold}</div>
       <div class="small">Offerti: ${chosen ? [...chosen].map(c => IDOLS[c].name).join(', ') : 'nessuno (regole di base)'}</div>
       <button id="al-new"><kbd>Invio</kbd>Entra in un labirinto nuovo</button>
       <div class="seedline"><input id="seed" maxlength="10" spellcheck="false" placeholder="codice" value="${s.laby ? labyCode(s.laby.seed, s.laby.idols ?? '') : ''}">
@@ -647,12 +651,6 @@ function renderAltar(t: HTMLElement) {
   t.querySelectorAll<HTMLElement>('[data-t]').forEach(b => (b.onclick = () => {
     const id = b.dataset.t!; sfx('menu', 0.6);
     chosen = chosen.includes(id) ? chosen.replace(id, '') : normIdols(chosen + id); altarMsg = ''; renderTown();
-  }));
-  t.querySelectorAll<HTMLElement>('[data-b]').forEach(b => (b.onclick = () => {
-    const id = b.dataset.b!;
-    if (s.gold < IDOLS[id].price) return;
-    s.gold -= IDOLS[id].price; s.idols = s.idols ?? {}; s.idols[id] = owned(id) + 1; sfx('coin');
-    altarMsg = `Comprato: ${IDOLS[id].name}.`; save(true); renderTown();
   }));
   $('al-new').onclick = () => altarEnter(false);
   $('al-code').onclick = () => altarEnter(true);
@@ -667,8 +665,7 @@ function altarEnter(withCode: boolean) {
     seed = c.seed; idols = c.idols;
   }
   const missing = [...idols].filter(id => !owned(id));
-  if (missing.length) { altarMsg = `Ti manca: ${missing.map(id => IDOLS[id].name).join(', ')}.`; renderTown(); return; }
-  for (const id of idols) s.idols![id]--;
+  if (missing.length) { altarMsg = `Non avete ancora trovato: ${missing.map(id => IDOLS[id].name).join(', ')}.`; renderTown(); return; }
   altar = false; chosen = '';
   $('town').classList.add('hidden');
   townMsg = ''; s.where = 'dungeon';
