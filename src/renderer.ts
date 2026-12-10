@@ -133,6 +133,18 @@ export class DungeonView {
         this.addLadder(cx, cz, 0xcfe0ff);
       } else if (ch === '>') {
         this.addLadder(cx, cz, 0xff7040);
+      } else if (ch === 'L') {
+        // leva: base di ferro con un manico inclinato e un pomello
+        const iron = new THREE.MeshLambertMaterial({ color: 0x55504a });
+        const g = new THREE.Group();
+        const base = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.3, 0.3), iron);
+        base.position.y = 0.15; g.add(base);
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.9, 0.06), new THREE.MeshLambertMaterial({ color: 0x6a4a2a }));
+        arm.position.set(0, 0.6, 0); arm.rotation.z = 0.5; g.add(arm);
+        const knob = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshLambertMaterial({ color: 0xb03020 }));
+        knob.position.set(-0.22, 1.02, 0); g.add(knob);
+        g.position.set(cx, 0, cz);
+        this.level.add(g);
       } else if (ch === 'P') {
         const m = new THREE.Mesh(flatGeo, new THREE.MeshBasicMaterial({ color: 0x5aff6a, transparent: true, opacity: 0.18 }));
         m.rotation.x = -Math.PI / 2; m.position.set(cx, 0.02, cz);

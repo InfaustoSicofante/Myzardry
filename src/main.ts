@@ -1,6 +1,6 @@
 // Abissi di Morvane – prototipo v0.1
 import { ABILITIES, ADVENTURER, Character, HEARTS, MONSTERS, itemDef, makeParty, xpForLevel } from './data';
-import { LEVELS } from './levels';
+import { LEVELS, levelMap } from './levels';
 import { openEquip, openShop } from './equip';
 import { DIRS, DungeonView } from './renderer';
 import { allowsDiagonal, canMove, diagSegments, isDiag, wallSegments } from './grid';
@@ -17,7 +17,7 @@ const lvl = () => LEVELS[s.floor];
 const $ = (id: string) => document.getElementById(id)!;
 const DIR_NAMES = ['Nord', 'Nord-est', 'Est', 'Sud-est', 'Sud', 'Sud-ovest', 'Ovest', 'Nord-ovest'];
 
-interface FloorState { opened: string[]; chests: string[]; traps: string[]; explored: string[]; done: string[] }
+interface FloorState { opened: string[]; chests: string[]; traps: string[]; explored: string[]; done: string[]; rot?: Record<string, number> }
 const emptyFloor = (): FloorState => ({ opened: [], chests: [], traps: [], explored: [], done: [] });
 interface Save {
   party: Character[]; gold: number; where: 'town' | 'dungeon'; inv: string[];
@@ -49,19 +49,21 @@ function syncSets() {
   const f = s.floors[s.floor] ?? emptyFloor();
   sets.opened = new Set(f.opened); sets.chests = new Set(f.chests); sets.traps = new Set(f.traps);
   sets.explored = new Set(f.explored); sets.done = new Set(f.done); sets.known = new Set(s.known);
+  rot = { ...(f.rot ?? {}) };
 }
+let rot: Record<string, number> = {}; // quarti di giro delle sezioni rotanti del piano corrente
 let loadedFloor: number | null = null; // piano i cui dati sono nei set
 function storeSets() {
   if (loadedFloor === null) return;
-  s.floors[loadedFloor] = { opened: [...sets.opened], chests: [...sets.chests], traps: [...sets.traps], explored: [...sets.explored], done: [...sets.done] };
+  s.floors[loadedFloor] = { opened: [...sets.opened], chests: [...sets.chests], traps: [...sets.traps], explored: [...sets.explored], done: [...sets.done], rot: { ...rot } };
   s.known = [...sets.known];
 }
 /** Cambia piano: salva lo stato del piano lasciato e ricostruisce la vista. */
 function setLevel(n: number) {
   storeSets();
   s.floor = n;
-  MAP = LEVELS[n].map; H = MAP.length; W = MAP[0].length;
   syncSets(); loadedFloor = n;
+  MAP = levelMap(LEVELS[n], rot); H = MAP.length; W = MAP[0].length;
   view.bossLook = k => {
     const d = MONSTERS[LEVELS[n].bosses[k] ?? 'custode'];
     return { sprite: d.sprite ?? d.id, tint: d.tint ?? 0xbbbbbb };
@@ -160,6 +162,7 @@ function renderHud() {
   const here = MAP[s.y][s.x];
   $('hint').textContent = mode !== 'explore' ? ''
     : here === '<' ? (lvl().up === 'town' ? 'Scale verso Morvane – premi Invio per risalire' : `Scale verso ${LEVELS[lvl().up as number].name} – premi Invio`)
+    : here === 'L' ? 'Una leva arrugginita – premi Invio per azionarla'
     : here === '>' ? `Scale verso ${LEVELS[lvl().down!].name} – premi Invio per scendere`
     : !isDiag(here) && allowsDiagonal(MAP, s.x, s.y) && s.dir % 2 === 0 ? 'Passaggio diagonale: ruota di 45° con Q/E'
     : '';
@@ -190,6 +193,7 @@ function drawMap(cv: HTMLCanvasElement, cell: number, local: boolean) {
     g.fillStyle = '#d8b45a';
     if (ch === '<') { g.font = `${cell * 0.8}px Georgia`; g.fillText('↑', px + cell * 0.25, py + cell * 0.8); }
     if (ch === '>') { g.font = `${cell * 0.8}px Georgia`; g.fillText('↓', px + cell * 0.25, py + cell * 0.8); }
+    if (ch === 'L') { g.strokeStyle = '#d8b45a'; g.lineWidth = Math.max(1.5, cell / 8); g.beginPath(); g.moveTo(px + cell * 0.35, py + cell * 0.8); g.lineTo(px + cell * 0.65, py + cell * 0.25); g.stroke(); g.beginPath(); g.arc(px + cell * 0.65, py + cell * 0.25, cell * 0.12, 0, 7); g.fill(); }
     if (ch === 'P') { g.fillStyle = 'rgba(90,255,106,0.25)'; g.fillRect(px, py, cell, cell); }
     if (ch === 'C' && !sets.chests.has(k)) { g.fillStyle = '#c99a3a'; g.fillRect(px + cell * 0.3, py + cell * 0.35, cell * 0.4, cell * 0.3); }
     if (ch === 'T' && sets.traps.has(k)) { g.fillStyle = '#c0392b'; g.fillRect(px + cell * 0.3, py + cell * 0.3, cell * 0.4, cell * 0.4); }
@@ -645,6 +649,7 @@ window.addEventListener('keydown', e => {
   if (k === 'm') { sfx('map'); mode = 'automap'; $('automap').classList.remove('hidden'); drawMap($('automap').querySelector('canvas')!, 32, false); return; }
   if (k === 'p') { s.where = 'dungeon'; save(); return; }
   if (k === 'i') { sfx('menu'); mode = 'equip'; openEquip(s, () => { mode = 'explore'; renderParty(); renderHud(); }); return; }
+  if (k === 'enter' && MAP[s.y][s.x] === 'L') { pullLever(); return; }
   if (k === 'enter' && (MAP[s.y][s.x] === '<' || MAP[s.y][s.x] === '>')) {
     const L = lvl();
     const dest = MAP[s.y][s.x] === '<' ? L.up : L.down;
@@ -661,6 +666,19 @@ window.addEventListener('keydown', e => {
   }
 });
 
+/** Aziona la leva sotto il gruppo: ogni sezione collegata ruota di 90° in senso orario. */
+function pullLever() {
+  const key = `${s.x},${s.y}`;
+  const rotors = (lvl().rotors ?? []).filter(r => r.lever === key);
+  if (!rotors.length) { log('La leva gira a vuoto.', 'dim'); return; }
+  rot[key] = ((rot[key] ?? 0) + 1) % 4;
+  MAP = levelMap(lvl(), rot);
+  view.setMap(MAP);
+  sfx('trap'); setTimeout(() => sfx('boulder'), 250); view.hit();
+  log('Abbassate la leva: con un boato di pietra una sezione del dungeon ruota di un quarto di giro.', 'magic');
+  explore(); renderHud();
+}
+
 // ---- Avvio ---------------------------------------------------------------
 function boot() {
   $('help').innerHTML = HELP;
@@ -668,6 +686,7 @@ function boot() {
   $('combat').classList.add('hidden');
   view.showMonsters([]);
   if (s.where === 'dungeon' && s.party.some(alive)) {
+    if (MAP[s.y]?.[s.x] === '#' || MAP[s.y]?.[s.x] === undefined) { const p = lvl().start; s.x = p.x; s.y = p.y; s.dir = p.dir; } // mappa cambiata sotto i piedi
     mode = 'explore'; view.place(s.x, s.y, s.dir); explore(); updateAmbience();
     $('town').classList.add('hidden');
     renderParty(); renderHud();
