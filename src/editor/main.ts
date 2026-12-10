@@ -1,7 +1,7 @@
 // Editor delle mappe di Abissi di Morvane.
 // Disegna le stesse griglie ASCII che legge il gioco e le mostra come la mappa del gioco (stessi muri, stesse diagonali).
 import { DIRS8, canMove, cellAt, diagSegments, isDiag, wallSegments } from '../grid';
-import { LEVELS, type LevelDef } from '../levels';
+import { LEVELS, levelMap, type LevelDef } from '../levels';
 import { parseText, toTypeScript } from './format';
 
 // ---------- caselle ----------
@@ -26,7 +26,10 @@ const DIR_NAMES = ['Nord', 'Nord-est', 'Est', 'Sud-est', 'Sud', 'Sud-ovest', 'Ov
 
 // ---------- stato ----------
 interface Start { x: number; y: number; dir: number }
-type Meta = Omit<LevelDef, 'map' | 'start' | 'arrive'> & { rotors?: { lever: string; x: number; y: number; size: number }[] };
+type Meta = Omit<LevelDef, 'map' | 'start' | 'arrive'>;
+/** Quarti di giro mostrati in anteprima per ogni leva (solo vista, non si salva). */
+const rot: Record<string, number> = {};
+const rotating = () => Object.values(rot).some(v => v % 4);
 interface MapDoc {
   name: string;
   rows: string[];
@@ -110,6 +113,8 @@ function fitView() {
 }
 
 function rowsWithPreview(): string[] {
+  const md = meta();
+  if (md && rotating()) return levelMap({ ...md, map: doc().rows } as LevelDef, rot);
   if (!preview.length) return doc().rows;
   const rows = doc().rows.slice();
   for (const p of preview) {
@@ -267,7 +272,8 @@ function check(): Problem[] {
   const counts: Record<string, number> = {};
   const unknown = new Map<string, { x: number; y: number }>();
   let firstUnreach: { x: number; y: number } | null = null, unreach = 0, open = 0, edge = 0;
-  reach = computeReach(map, st);
+  const shown = rowsWithPreview();
+  reach = computeReach(shown, st);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const ch = map[y][x];
     counts[ch] = (counts[ch] ?? 0) + 1;
@@ -284,7 +290,7 @@ function check(): Problem[] {
       const s = (dx: number, dy: number) => cellAt(map, x + dx, y + dy) === '#';
       if (!((s(-1, 0) && s(1, 0)) || (s(0, -1) && s(0, 1)))) out.push({ level: 'warn', text: `Porta in (${x}, ${y}) senza muri su due lati opposti: nel gioco sembrerà sospesa.`, at: { x, y } });
     }
-    if (!reach.has(`${x},${y}`)) { unreach++; firstUnreach ??= { x, y }; }
+    if (shown[y][x] !== '#' && !reach.has(`${x},${y}`)) { unreach++; firstUnreach ??= { x, y }; }
   }
   if (!st) out.unshift({ level: 'err', text: 'Manca la partenza: usa lo strumento Partenza.' });
   else if (cellAt(map, st.x, st.y) === '#') out.unshift({ level: 'err', text: `La partenza (${st.x}, ${st.y}) è nella roccia.`, at: st });
@@ -317,10 +323,22 @@ function checkMeta(map: string[]): Problem[] {
   for (const k of Object.keys(md.wings ?? {})) if (!md.bosses?.[k]) out.push({ level: 'warn', text: `wings ha la cella (${k}) che non è un boss.`, at: pos(k) });
   if (cells('>').length && md.down === undefined) out.push({ level: 'warn', text: 'Ci sono scale verso il basso ma il piano non ha "down" in levels.ts.', at: pos(cells('>')[0]) });
   if (!cells('<').length) out.push({ level: 'warn', text: 'Il piano non ha scale verso l\'alto ("<").' });
+  const levers = new Set((md.rotors ?? []).map(r => r.lever));
+  for (const k of cells('L')) if (!levers.has(k)) out.push({ level: 'warn', text: `Leva in (${k}) senza sezione rotante in rotors di levels.ts.`, at: pos(k) });
   for (const r of md.rotors ?? []) {
     const l = pos(r.lever);
     if (cellAt(map, l.x, l.y) !== 'L') out.push({ level: 'warn', text: `La leva della sezione rotante in (${r.lever}) non è una "L" sulla mappa.`, at: l });
-    if (r.x < 0 || r.y < 0 || r.x + r.size > map[0].length || r.y + r.size > map.length) out.push({ level: 'err', text: `Sezione rotante in (${r.x}, ${r.y}) di lato ${r.size} esce dalla mappa.`, at: { x: r.x, y: r.y } });
+    if (r.x < 0 || r.y < 0 || r.x + r.size > map[0].length || r.y + r.size > map.length) { out.push({ level: 'err', text: `Sezione rotante in (${r.x}, ${r.y}) di lato ${r.size} esce dalla mappa.`, at: { x: r.x, y: r.y } }); continue; }
+    if (l.x >= r.x && l.y >= r.y && l.x < r.x + r.size && l.y < r.y + r.size) out.push({ level: 'err', text: `La leva (${r.lever}) è dentro la sua sezione rotante: deve stare fuori.`, at: l });
+    let bad: { x: number; y: number } | null = null;
+    for (let y = r.y; y < r.y + r.size && !bad; y++) for (let x = r.x; x < r.x + r.size; x++) if (!'#.\\/'.includes(map[y][x])) { bad = { x, y }; break; }
+    if (bad) out.push({ level: 'err', text: `Nella sezione rotante in (${r.x}, ${r.y}) sono ammessi solo # . \\ /, ma c'è "${map[bad.y][bad.x]}" in (${bad.x}, ${bad.y}).`, at: bad });
+    // raggiungibilita' in ognuna delle 4 posizioni (le altre leve ferme)
+    const ok = [0, 1, 2, 3].filter(t => {
+      const m = levelMap({ ...md, map } as LevelDef, { [r.lever]: t });
+      return [...computeReach(m, doc().start)].some(k => { const p = pos(k); return p.x >= r.x && p.y >= r.y && p.x < r.x + r.size && p.y < r.y + r.size; });
+    });
+    if (ok.length < 4) out.push({ level: 'info', text: `Sezione della leva (${r.lever}): si entra dalla partenza con ${ok.length ? ok.map(t => t * 90 + '°').join(', ') : 'nessuna rotazione'}.` });
   }
   return out;
 }
@@ -427,7 +445,8 @@ stage.addEventListener('mousedown', e => {
   const p = cellFromEvent(e);
   if (!inside(p)) return;
   const t: ToolId = e.altKey ? 'pick' : tool;
-  if (t === 'pick') { selectBrush(cellAt(doc().rows, p.x, p.y)); return; }
+  if (rotating() && t !== 'pick') { toast('Stai guardando le sezioni ruotate: riportale a 0 per modificare'); return; }
+  if (t === 'pick') { selectBrush(cellAt(rowsWithPreview(), p.x, p.y)); return; }
   const ch = e.button === 2 ? '#' : brush;
   if (t === 'start' || t === 'arrive') {
     pushUndo();
@@ -602,7 +621,7 @@ function renderTabs() {
     b.textContent = m.name + (dirty ? ' •' : '');
     b.title = m.level !== undefined ? `Piano ${m.level} del gioco${dirty ? ' – modifiche non ancora nel gioco' : ''}` : 'Mappa solo nell\'editor';
     b.className = i === cur ? 'active' : '';
-    b.onclick = () => { cur = i; preview = []; fitView(); changed(); };
+    b.onclick = () => { cur = i; preview = []; for (const k in rot) delete rot[k]; fitView(); changed(); };
     box.appendChild(b);
   });
   const add = document.createElement('button');
@@ -664,6 +683,26 @@ function toast(msg: string) {
   clearTimeout(toastTimer); toastTimer = window.setTimeout(() => t.classList.remove('show'), 2600);
 }
 
+function renderRotors() {
+  const box = $('rotors'), list = meta()?.rotors ?? [];
+  $('rotorsec').hidden = !list.length;
+  box.innerHTML = '';
+  for (const r of list) {
+    const row = document.createElement('div'); row.className = 'row';
+    const label = document.createElement('span');
+    label.textContent = `Leva (${r.lever}) → ${r.size}×${r.size} in (${r.x}, ${r.y}): ${((rot[r.lever] ?? 0) % 4) * 90}°`;
+    const b = document.createElement('button'); b.textContent = 'Ruota ↻';
+    b.title = 'Anteprima della sezione girata di 90° in senso orario, come fa la leva nel gioco';
+    b.onclick = () => { rot[r.lever] = ((rot[r.lever] ?? 0) + 1) % 4; changed(); };
+    row.append(label, b); box.appendChild(row);
+  }
+  if (list.length && rotating()) {
+    const z = document.createElement('button'); z.textContent = 'Riporta tutto a 0°';
+    z.onclick = () => { for (const k in rot) rot[k] = 0; changed(); };
+    box.appendChild(z);
+  }
+}
+
 /** Da chiamare dopo ogni modifica: aggiorna pannelli, controlli, salvataggio locale e disegno. */
 function changed(full = true) {
   const d = doc();
@@ -676,6 +715,7 @@ function changed(full = true) {
   $('levelinfo').textContent = d.level !== undefined
     ? `Piano ${d.level} di src/levels.ts. Boss, scontri, scrigni e leve si scrivono lì: l'editor li mostra e li controlla.`
     : 'Mappa solo nell\'editor: per metterla nel gioco copiala come TypeScript in src/levels.ts.';
+  renderRotors();
   if (full) { renderProblems(); renderTabs(); }
   save();
   draw();
