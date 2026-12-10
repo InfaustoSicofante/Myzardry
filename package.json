@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "editor": "vite --open /editor.html",
+    "build:editor": "EDITOR=1 vite build"
   },
   "keywords": [],
   "author": "",

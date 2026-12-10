@@ -12,6 +12,16 @@ npm run build    # build web in dist/
 ./scripts-pack.sh && npx @electron/packager release/app "Abissi di Morvane" --platform=win32 --arch=x64 --out=release/out
 ```
 
+## Editor delle mappe
+
+```
+npm run editor   # apre l'editor nel browser (http://localhost:5173/editor.html)
+```
+
+Disegna i piani di `src/levels.ts` con matita, linee, rettangoli, stanze e riempimento; la linea a 45° col pavimento scava un corridoio diagonale già valido. Mostra la mappa come la vede il gioco (stessi muri e diagonali di `grid.ts`), i nomi di boss, scontri e scrigni presi da `LEVELS`, e controlla gli errori (diagonali senza roccia ai lati, caselle irraggiungibili, porte sospese, `B`/`F` senza voce in `levels.ts`). Con `npm run editor` il pulsante **Salva nel gioco** riscrive la mappa nel file sorgente (con partenza e arrivo) e il gioco aperto si ricarica. Le mappe nuove si copiano come TypeScript. Boss, scontri, scrigni e leve si scrivono ancora a mano in `levels.ts`.
+
+`npm run build:editor` produce una versione autonoma in `dist-editor/`, senza salvataggio nei file.
+
 ## Comandi di gioco
 
 W/S avanti e indietro, A/D passo laterale, Q/E ruota, M mappa, I equipaggiamento e abilità, P salva, Invio sulle scale, 1-4 azioni in combattimento, R ripeti round, V velocità, N audio, H aiuto.

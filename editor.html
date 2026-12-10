@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Abissi di Morvane – Editor delle mappe</title>
+  <meta name="claude:search" content="Editor di mappe a griglia per un dungeon crawler in prima persona. Si disegnano roccia, pavimento, corridoi diagonali, porte, scale, trappole, scrigni e boss con matita, linee e rettangoli, e la mappa si controlla ed esporta come testo o TypeScript. Aspetto scuro da pergamena, simile a un tile editor." />
+  <link rel="stylesheet" href="./src/editor/editor.css" />
+</head>
+<body>
+  <header>
+    <h1>Editor delle mappe</h1>
+    <div id="maps"></div>
+    <div class="spacer"></div>
+    <span id="srcstatus"></span>
+  </header>
+  <main>
+    <aside id="left">
+      <section>
+        <h2>Strumenti</h2>
+        <div id="tools" class="btns"></div>
+      </section>
+      <section>
+        <h2>Caselle</h2>
+        <div id="palette"></div>
+        <label class="row">Altro carattere <input id="customch" maxlength="1" size="2" /></label>
+        <p class="tip">Tasto sinistro: disegna. Tasto destro: roccia. Alt+clic: preleva. Rotella: zoom. Spazio+trascina o tasto centrale: sposta. Home: adatta. Ctrl+Z / Ctrl+Y: annulla e ripeti.</p>
+      </section>
+      <section>
+        <h2>Vista</h2>
+        <label class="row"><input type="checkbox" id="showchars" /> Mostra i caratteri</label>
+        <label class="row"><input type="checkbox" id="showgrid" checked /> Griglia</label>
+        <label class="row"><input type="checkbox" id="showunreach" checked /> Evidenzia caselle irraggiungibili</label>
+      </section>
+    </aside>
+    <div id="stagewrap">
+      <canvas id="stage"></canvas>
+      <div id="coords"></div>
+    </div>
+    <aside id="right">
+      <section>
+        <h2>Mappa</h2>
+        <p class="tip" id="levelinfo"></p>
+        <label class="row">Nome <input id="mapname" size="14" /></label>
+        <div class="row">Larghezza <input id="mapw" type="number" min="3" max="128" /> Altezza <input id="maph" type="number" min="3" max="128" /></div>
+        <div class="row">Ancora <select id="anchor"><option value="tl">in alto a sinistra</option><option value="c">al centro</option><option value="br">in basso a destra</option></select> <button id="resize">Ridimensiona</button></div>
+        <div class="row">Partenza <span id="startinfo"></span> <select id="startdir"></select></div>
+        <p class="tip">Freccia rossa: partenza (si arriva scendendo). Freccia azzurra: arrivo risalendo dal piano sotto.</p>
+      </section>
+      <section>
+        <h2>Controllo</h2>
+        <div id="problems"></div>
+      </section>
+      <section>
+        <h2>Esporta e importa</h2>
+        <div class="btns">
+          <button id="copyts">Copia come TypeScript</button>
+          <button id="copytxt">Copia come testo</button>
+          <button id="download">Scarica .txt</button>
+          <button id="importbtn">Importa…</button>
+        </div>
+        <div class="btns" id="srcbtns" hidden>
+          <button id="savesrc" class="primary">Salva nel gioco</button>
+          <button id="reloadsrc">Ricarica dal gioco</button>
+          <a id="playlink" href="./" target="morvane">Apri il gioco ↗</a>
+        </div>
+      </section>
+    </aside>
+  </main>
+  <dialog id="importdlg">
+    <form method="dialog">
+      <h2>Importa una mappa</h2>
+      <p>Incolla le righe della mappa, oppure l'array TypeScript (<code>export const NOME = [ '…', ];</code>). Puoi anche caricare un file.</p>
+      <textarea id="importtext" rows="18" cols="60" spellcheck="false"></textarea>
+      <div class="row"><input type="file" id="importfile" accept=".txt,.ts,.map,text/plain" /></div>
+      <div class="btns"><button value="cancel">Annulla</button><button value="new">Come nuova mappa</button><button value="replace" class="primary">Sostituisci la mappa aperta</button></div>
+    </form>
+  </dialog>
+  <div id="toast"></div>
+  <script type="module" src="./src/editor/main.ts"></script>
+</body>
+</html>
