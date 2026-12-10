@@ -16,6 +16,27 @@ export interface LevelDef {
   random: string[];                     // tabella degli incontri casuali
   rate: number;                         // probabilita' di incontro per passo (%)
   wings?: Record<string, string>;       // cella del boss -> nome della prova, per i messaggi
+  rotors?: Rotor[];                     // sezioni quadrate che ruotano di 90° azionando una leva 'L'
+}
+
+/** Sezione rotante: il quadrato size x size con angolo in alto a sinistra (x, y) ruota in senso orario
+ *  ogni volta che si aziona la leva nella cella `lever`. Dentro il quadrato solo '#', '.', '\\' e '/'. */
+export interface Rotor { lever: string; x: number; y: number; size: number }
+
+/** Mappa del piano con le sezioni rotanti girate: rot[leva] = numero di quarti di giro. */
+export function levelMap(def: LevelDef, rot: Record<string, number> = {}): string[] {
+  const m = def.map.map(r => r.split(''));
+  for (const r of def.rotors ?? []) {
+    const turns = ((rot[r.lever] ?? 0) % 4 + 4) % 4;
+    for (let t = 0; t < turns; t++) {
+      const old = Array.from({ length: r.size }, (_, i) => m[r.y + i].slice(r.x, r.x + r.size));
+      for (let i = 0; i < r.size; i++) for (let j = 0; j < r.size; j++) {
+        const c = old[r.size - 1 - j][i];
+        m[r.y + i][r.x + j] = c === '\\' ? '/' : c === '/' ? '\\' : c;
+      }
+    }
+  }
+  return m.map(r => r.join(''));
 }
 
 // Piano 0: l'Atrio delle Vestigia. Quattro ali, ognuna con una prova e la Vestigia di una classe base.
@@ -64,6 +85,7 @@ export const LEVELS: Record<number, LevelDef> = {
     up: 0,
     bosses: { '14,7': 'custode' },
     fights: {},
+    rotors: [{ lever: '10,4', x: 6, y: 3, size: 3 }],
     chests: {},
     random: ['guscio', 'guscio', 'minatore', 'falena', 'falena', 'mastino'],
     rate: 9,

@@ -305,16 +305,16 @@ export const MONSTERS: Record<string, MonsterDef> = {
 
 export const RANDOM_TABLE = ['guscio', 'guscio', 'minatore', 'falena', 'falena', 'mastino'];
 
-// Legenda: # muro, . pavimento, < scale per la citta, D porta, T trappola, C scrigno, B guardiano,
+// Legenda: # muro, . pavimento, < scale per la citta, D porta, T trappola, C scrigno, B guardiano, L leva,
 // \\ e / corridoi diagonali (vedi grid.ts)
 export const FLOOR1 = [
   '################',
   '#<..#......#..C#',
   '#.#.#.####.#.###',
-  '#.#...#..#.#...#',
-  '#.###D#..#.###.#',
-  '#...#.#..D.....#',
-  '###.#.####.#####',
+  '#.#...####.#...#',
+  '#.###.....L###.#',
+  '#...#.####.....#',
+  '###.#.#.##.#####',
   '#...#......#..B#',
   '#.#.######.#D#.#',
   '#.#....#..T#.#.#',
