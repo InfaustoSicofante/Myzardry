@@ -164,7 +164,7 @@ export const ITEMS: Record<string, ItemDef> = {
 };
 // le Vestigia: le quattro base si ottengono sconfiggendo i loro boss nell'Atrio; le avanzate per ora in bottega
 for (const [id, h] of Object.entries(HEARTS)) {
-  ITEMS[`cuore_${id}`] = { name: h.heart, slot: 'vestigia', abilities: [id], price: h.needs ? 600 : 400, shop: !!h.needs };
+  ITEMS[`cuore_${id}`] = { name: h.heart, slot: 'vestigia', abilities: [id], price: h.needs ? 600 : 400, shop: false }; // tutti i Cuori si ottengono solo dai boss del tempio
 }
 Object.assign(ITEMS, {
   rel_legno: { name: 'Reliquiario di legno', slot: 'acc', abilities: [], price: 120, shop: true,
@@ -300,6 +300,32 @@ export const MONSTERS: Record<string, MonsterDef> = {
     hp: [1, 1, 30], def: 7, atk: 5, dmg: [1, 6, 0], attacks: 2, xp: 150, gold: [5, 10, 20], count: [1, 1], level: 4, pr: 12,
     ability: 'boss', sprite: 'mastino', tint: 0x8a8ad0, drop: 'cuore_ladro',
     special: { every: 3, kind: 'back', dice: [1, 6, 1], text: 'svanisce e colpisce la seconda fila!' },
+  },
+  // Sacrario delle Vestigia (secondo piano del tempio): le Vestigia Antiche, una per classe base,
+  // custodiscono i Cuori delle classi avanzate.
+  vguerriero2: {
+    id: 'vguerriero2', name: 'Vestigia Antica del Guerriero', plural: 'Vestigia Antica del Guerriero', unknownName: 'armatura incrinata',
+    hp: [1, 1, 70], def: 3, atk: 6, dmg: [1, 10, 1], attacks: 2, xp: 300, gold: [10, 10, 40], count: [1, 1], level: 6, pr: 20,
+    ability: 'boss', sprite: 'minatore', tint: 0xff5a3a, drop: 'cuore_samurai',
+    special: { every: 2, kind: 'front', dice: [2, 6, 0], text: 'mulina la lama in un turbine d\'acciaio!' },
+  },
+  vmago2: {
+    id: 'vmago2', name: 'Vestigia Antica del Mago', plural: 'Vestigia Antica del Mago', unknownName: 'mantello di stelle',
+    hp: [1, 1, 48], def: 8, atk: 4, dmg: [1, 6, 0], attacks: 1, xp: 300, gold: [10, 10, 40], count: [1, 1], level: 6, pr: 20,
+    ability: 'boss', sprite: 'falena', tint: 0x6a5aff, drop: 'cuore_saggio', weakMagic: true,
+    special: { every: 2, kind: 'aoe', dice: [2, 4, 0], text: 'fa piovere frammenti di stelle spente!' },
+  },
+  vsacerdote2: {
+    id: 'vsacerdote2', name: 'Vestigia Antica del Sacerdote', plural: 'Vestigia Antica del Sacerdote', unknownName: 'reliquia velata',
+    hp: [1, 1, 56], def: 5, atk: 4, dmg: [1, 8, 0], attacks: 1, xp: 300, gold: [10, 10, 40], count: [1, 1], level: 6, pr: 20,
+    ability: 'boss', sprite: 'custode', tint: 0xffd060, drop: 'cuore_paladino',
+    special: { every: 3, kind: 'heal', dice: [2, 6, 2], text: 'alza le mani al cielo e si risana.' },
+  },
+  vladro2: {
+    id: 'vladro2', name: 'Vestigia Antica del Ladro', plural: 'Vestigia Antica del Ladro', unknownName: 'sagoma senza volto',
+    hp: [1, 1, 50], def: 6, atk: 6, dmg: [1, 6, 1], attacks: 3, xp: 300, gold: [10, 10, 40], count: [1, 1], level: 6, pr: 20,
+    ability: 'boss', sprite: 'mastino', tint: 0x4a4a90, drop: 'cuore_ombra',
+    special: { every: 2, kind: 'back', dice: [2, 4, 1], text: 'scivola tra le ombre e colpisce la seconda fila!' },
   },
 };
 
