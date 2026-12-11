@@ -1,6 +1,6 @@
 // Schermate di equipaggiamento/abilita' e bottega.
 import { ABILITIES, Character, HEARTS, ITEMS, ITEM_SLOT_NAMES, SLOTS, SLOT_NAMES, SYNERGIES, Slot, itemDef, itemSlotOf, relicBase, relicContents } from './data';
-import { available, charAtk, equipBlockIn, insertHeart, wornHearts, charDef, enforceGear, maxCharges, maxHp, synergies, toggleTrait, vigor, vigorUsed, weapon } from './rules';
+import { available, hasVestigia, charAtk, equipBlockIn, insertHeart, wornHearts, charDef, enforceGear, maxCharges, maxHp, synergies, toggleTrait, vigor, vigorUsed, weapon } from './rules';
 import { sfx } from './audio';
 
 interface PartyState { party: Character[]; inv: string[]; gold: number }
@@ -45,12 +45,18 @@ function itemLine(id: string) {
   if (it.dmg) bits.push(`${dice(it.dmg)}${it.ranged ? ', a distanza' : ''}`);
   if (it.def) bits.push(`Dif +${it.def}`);
   if (it.atk) bits.push(`Att +${it.atk}`);
-  if (it.req) bits.push(`serve ${HEARTS[it.req].name}`);
+  if (it.req) { const med = ITEMS[`medaglia_${it.req}`]; bits.push(`serve ${HEARTS[it.req].name}${med?.grants?.includes(id) ? ` o ${med.name}` : ''}`); }
+  if (it.grants) bits.push(`permette di indossare ${it.grants.map(g => itemDef(g).name).join(', ')}`);
+  if (it.limitDesc) bits.push(`limite: ${it.limitDesc.toLowerCase()}`);
+  if (it.device) bits.push(`${it.device.charges} cariche proprie: ${it.device.spells.map(a => ABILITIES[a].name).join(' e ')}, anche senza Vestigia; si ricarica ai bracieri votivi`);
   if (it.reliquary) bits.push(`${relicContents(id).length}/${it.reliquary.sockets} Vestigia, pieno: ${it.reliquary.fullDesc}`);
   const h = id.startsWith('cuore_') ? HEARTS[it.abilities[0]] : null;
   if (h) bits.push('Vestigia', `limite: ${h.limitDesc.toLowerCase()}${h.needs ? `; richiede ${HEARTS[h.needs[0]].name} e ${HEARTS[h.needs[1]].name} imparati` : ''}`);
   return `${it.name}${bits.length ? ` <span class="dim">(${bits.join(', ')})</span>` : ''}`;
 }
+/** Le Vestigia non si vendono, e nemmeno un reliquiario che ne contiene: sarebbero perse per sempre. */
+export const sellable = (id: string) => !itemDef(id).unsellable && relicContents(id).length === 0;
+const unsellableWhy = (id: string) => (itemDef(id).unsellable ? 'Vestigia: non si vende' : 'contiene Vestigia: non si vende');
 const teaches = (id: string) => itemDef(id).abilities.map(a => ABILITIES[a].name).join(', ') || '—';
 
 // ---- Equipaggiamento -----------------------------------------------------------
@@ -110,14 +116,14 @@ export function openEquip(st: PartyState, onClose: () => void) {
       const on = d.kind === 'tratto' && c.traits.includes(a) && usable;
       const ctl = d.kind === 'tratto'
         ? `<button class="tog${on ? ' on' : ''}" data-trait="${a}" ${usable ? '' : 'disabled'}>${on ? 'attivo' : 'spento'} · ${d.cost} Vig</button>`
-        : `<span class="dim small">arte · ${d.cost} carica</span>`;
+        : `<span class="dim small">abilità · ${d.cost} carica</span>`;
       return `<div class="ab${usable ? '' : ' off'}"><div><b>${d.name}</b> <span class="dim small">${d.desc}</span></div>
-        <div class="abrow">${prog}${ctl}</div>${usable ? '' : '<div class="dim small">Indossa di nuovo l\'oggetto per continuare a impararla.</div>'}</div>`;
-    }).join('') || '<div class="dim">Nessuna abilità.</div>';
+        <div class="abrow">${prog}${ctl}</div>${usable ? '' : d.kind === 'arte' && !hasVestigia(c) ? '<div class="dim small">Serve una Vestigia in un reliquiario indossato per usarla e impararla.</div>' : '<div class="dim small">Indossa di nuovo l\'oggetto per continuare a impararla.</div>'}</div>`;
+    }).join('') || '<div class="dim">Nessuna abilità né tratto.</div>';
     const syns = Object.entries(SYNERGIES).map(([id, sy]) => `<div class="syn${syn.includes(id) ? ' on' : ''}"><b>${sy.name}</b>
       <span class="small">${ABILITIES[sy.needs[0]].name} + ${ABILITIES[sy.needs[1]].name}</span><div class="small dim">${sy.desc}</div></div>`).join('');
     el.innerHTML = `<div class="equipbox">
-      <div class="ehead"><h2>Equipaggiamento e abilità</h2><span class="gold">Oro: ${st.gold}</span><button id="eq-close"><kbd>Esc</kbd>Chiudi</button></div>
+      <div class="ehead"><h2>Equipaggiamento, abilità e tratti</h2><span class="gold">Oro: ${st.gold}</span><button id="eq-close"><kbd>Esc</kbd>Chiudi</button></div>
       <div class="tabs">${tabs}</div>
       ${notes.length ? `<div class="msg">${notes.join('<br>')}</div>` : ''}
       <div class="ecols">
@@ -125,13 +131,14 @@ export function openEquip(st: PartyState, onClose: () => void) {
           <div class="sub2">${c.name} · ${c.race} Avventuriero · Liv ${c.level}</div>
           ${slots}
           ${wornHearts(c).map(h => `<div class="small bad">Limite del ${HEARTS[h].name}: ${HEARTS[h].limitDesc}</div>`).join('')}
+          ${Object.values(c.equip).filter(e => e && itemDef(e).limitDesc).map(e => `<div class="small bad">Limite della ${itemDef(e!).name}: ${itemDef(e!).limitDesc}</div>`).join('')}
           <div class="statline">Attacco ${charAtk(c)} · Difesa ${charDef(c)} · Danno ${dice(w.dmg!)}${w.ranged ? ' (distanza)' : ''}<br>
             PV ${c.hp}/${maxHp(c)} · Cariche ${c.charges}/${maxCharges(c)} · Vigore <b>${vigorUsed(c)}/${vigor(c)}</b></div>
           <div class="sub2" style="margin-top:10px">Zaino del party</div>
           <div class="small">${st.inv.map(x => `${itemDef(x).name} <span class="dim">(${teaches(x)})</span>`).join('<br>') || '<span class="dim">vuoto</span>'}</div>
         </div>
-        <div class="card"><div class="sub2">Abilità</div>${abil}
-          <div class="dim small" style="margin-top:6px">Gli oggetti insegnano abilità. Dopo ogni vittoria guadagnano Punti Risonanza (PR);
+        <div class="card"><div class="sub2">Abilità e tratti</div>${abil}
+          <div class="dim small" style="margin-top:6px">Gli oggetti insegnano abilità (azioni in combattimento, costano cariche) e tratti (effetti passivi). Dopo ogni vittoria guadagnano Punti Risonanza (PR);
           a pieno valore l'abilità è imparata per sempre e resta anche togliendo l'oggetto. I tratti vanno accesi e costano Vigore (3 + livello).</div></div>
         <div class="card"><div class="sub2">Reliquiari e Vestigia</div>${relics()}
           <div class="sub2" style="margin-top:10px">Sinergie</div>${syns}</div>
@@ -182,19 +189,23 @@ export function openEquip(st: PartyState, onClose: () => void) {
 }
 
 // ---- Bottega -------------------------------------------------------------------
+// ordine in bottega: oggetti comuni, poi per ogni classe la sua Medaglia e i pezzi che sblocca
+const CLS_ORDER = Object.keys(HEARTS), SLOT_ORDER = ['arma', 'corpo', 'testa', 'acc'];
+const shopKey = (id: string, it: { req?: string; slot: string }) =>
+  id.startsWith('cuore_') ? 9000 : id.startsWith('medaglia_') ? 1000 + CLS_ORDER.indexOf(id.slice(9)) * 10 - 1 : it.req ? 1000 + CLS_ORDER.indexOf(it.req) * 10 + SLOT_ORDER.indexOf(it.slot) : 0;
 export function openShop(st: PartyState, onClose: () => void) {
   const el = overlay();
   el.classList.remove('hidden');
   let msg = '';
   const render = () => {
     const stock = Object.entries(ITEMS).filter(([, it]) => it.shop)
-      .sort(([ia, a], [ib, b]) => (ia.startsWith('cuore_') ? 2 : a.req ? 1 : 0) - (ib.startsWith('cuore_') ? 2 : b.req ? 1 : 0));
+      .sort(([ia, a], [ib, b]) => shopKey(ia, a) - shopKey(ib, b));
     const knownBy = (id: string) => {
       const names = st.party.filter(c => itemDef(id).abilities.length && itemDef(id).abilities.every(a => c.mastered.includes(a))).map(c => c.name);
       return names.length ? `<div class="small good">già imparato da: ${names.join(', ')}</div>` : '';
     };
     el.innerHTML = `<div class="equipbox">
-      <div class="ehead"><h2>Bottega di Morvane</h2><span class="gold">Oro: ${st.gold}</span><button id="eq-close"><kbd>Esc</kbd>Chiudi</button></div>
+      <div class="ehead"><h2>Bottega di Orzabal</h2><span class="gold">Oro: ${st.gold}</span><button id="eq-close"><kbd>Esc</kbd>Chiudi</button></div>
       <div class="msg">${msg}</div>
       <div class="ecols two">
         <div class="card"><div class="sub2">In vendita</div>
@@ -204,7 +215,7 @@ export function openShop(st: PartyState, onClose: () => void) {
         </div>
         <div class="card"><div class="sub2">Zaino (si rivende a metà prezzo)</div>
           ${st.inv.map((id, n) => `<div class="shoprow"><div>${itemLine(id)}<div class="small">insegna: ${teaches(id)}</div></div>
-            <button data-sell="${n}">Vendi ${Math.floor(itemDef(id).price / 2)}</button></div>`).join('') || '<div class="dim">Lo zaino è vuoto. Per vendere un oggetto indossato, prima toglilo nella schermata Equipaggiamento.</div>'}
+            ${sellable(id) ? `<button data-sell="${n}">Vendi ${Math.floor(itemDef(id).price / 2)}</button>` : `<span class="dim small">${unsellableWhy(id)}</span>`}</div>`).join('') || '<div class="dim">Lo zaino è vuoto. Per vendere un oggetto indossato, prima toglilo nella schermata Equipaggiamento.</div>'}
         </div>
       </div></div>`;
     el.querySelectorAll<HTMLElement>('[data-buy]').forEach(b => (b.onclick = () => {
@@ -215,6 +226,7 @@ export function openShop(st: PartyState, onClose: () => void) {
     }));
     el.querySelectorAll<HTMLElement>('[data-sell]').forEach(b => (b.onclick = () => {
       const n = +b.dataset.sell!; const id = st.inv[n];
+      if (!sellable(id)) return;
       st.gold += Math.floor(itemDef(id).price / 2); st.inv.splice(n, 1); sfx('gold');
       msg = `Venduto: ${itemDef(id).name}.`; render();
     }));

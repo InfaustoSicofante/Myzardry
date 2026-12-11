@@ -1,5 +1,5 @@
 // Regole: dadi, tiri per colpire, livelli, equipaggiamento e abilita'.
-import { ABILITIES, ADVENTURER, Character, Dice, HEARTS, ItemDef, RelicBonus, SLOTS, SYNERGIES, Slot, itemDef, itemSlotOf, relicContents, statBonus, xpForLevel } from './data';
+import { ABILITIES, ADVENTURER, CLASS_DROP, Character, DROPPABLE, ITEMS, Dice, HEARTS, ItemDef, RelicBonus, SLOTS, SYNERGIES, Slot, itemDef, itemSlotOf, relicContents, statBonus, xpForLevel } from './data';
 
 export const rand = (n: number) => Math.floor(Math.random() * n);
 export const roll = ([n, d, b]: Dice) => {
@@ -20,8 +20,12 @@ export function available(c: Character): string[] {
   const set = new Set(c.mastered);
   for (const it of items(c)) for (const a of it.abilities) set.add(a);
   const ban = banned(c);
-  return [...set].filter(a => !ban.has(a));
+  const vest = hasVestigia(c);
+  return [...set].filter(a => !ban.has(a) && (vest || ABILITIES[a].kind !== 'arte'));
 }
+/** Senza almeno una Vestigia in un reliquiario indossato le abilita' (azioni) non si usano ne' si imparano;
+ *  i tratti e le Medaglie funzionano comunque. */
+export const hasVestigia = (c: Character) => wornHearts(c).length > 0;
 /** Classi delle Vestigia contenute in un oggetto (vuoto se non e' un reliquiario pieno o in parte). */
 export const heartsIn = (id: string | null) => (id ? relicContents(id).map(h => h.replace('cuore_', '')) : []);
 /** Vestigia portate (id di classe), dai reliquiari indossati. */
@@ -37,13 +41,13 @@ export function relicBonus(c: Character): Required<RelicBonus> {
   }
   return out;
 }
-/** Abilita' vietate dai limiti dei Cuori indossati. */
+/** Abilita' vietate dai limiti delle Vestigia portate. */
 export function banned(c: Character) {
   const out = new Set<string>();
   for (const h of wornHearts(c)) for (const a of HEARTS[h].limits.bans ?? []) out.add(a);
   return out;
 }
-/** Arti utilizzabili in combattimento. */
+/** Abilita' (azioni) utilizzabili in combattimento. */
 export const arts = (c: Character) => available(c).filter(a => ABILITIES[a].kind === 'arte');
 /** Punti Vigore per tenere attivi i tratti. */
 export const vigor = (c: Character) => 3 + c.level;
@@ -62,8 +66,12 @@ export function synergies(c: Character) {
 }
 export const hasSyn = (c: Character, id: string) => synergies(c).includes(id);
 
-// ---- Cuori e equipaggiamento di classe ----------------------------------------------
-/** Classi a cui il personaggio ha accesso: il Cuore indossato piu' le abilita' di classe attive. */
+// ---- Vestigia e equipaggiamento di classe ----------------------------------------------
+/** Classi a cui il personaggio ha accesso: le Vestigia portate piu' le abilita' di classe attive. */
+/** Oggetti di classe permessi dalle Medaglie indossate. */
+export function granted(c: Character): Set<string> {
+  return new Set(Object.values(c.equip).flatMap(id => (id ? itemDef(id).grants ?? [] : [])));
+}
 export function classAccess(c: Character): Set<string> {
   const out = new Set<string>(wornHearts(c));
   for (const id of Object.keys(HEARTS)) if (has(c, id)) out.add(id);
@@ -73,13 +81,17 @@ export function classAccess(c: Character): Set<string> {
 export function equipBlock(c: Character, id: string, hearts = wornHearts(c)): string | null {
   const it = itemDef(id);
   if (it.slot === 'vestigia') return 'va incastonata in un reliquiario';
-  if (it.req && !classAccess(c).has(it.req) && !hearts.includes(it.req)) return `serve ${HEARTS[it.req].name}`;
+  if (it.req && !classAccess(c).has(it.req) && !hearts.includes(it.req) && !granted(c).has(id))
+    return `serve ${HEARTS[it.req].name} (Vestigia, abilità di classe o la sua Medaglia)`;
   for (const cls of heartsIn(id)) {
     const nd = HEARTS[cls].needs;
     if (nd && !nd.every(n => c.mastered.includes(n))) return `per ${HEARTS[cls].name} bisogna aver imparato ${HEARTS[nd[0]].name} e ${HEARTS[nd[1]].name}`;
   }
-  for (const h of hearts) {
-    const L = HEARTS[h].limits, why = `limite del ${HEARTS[h].name}`;
+  const sources = [
+    ...hearts.map(h => ({ L: HEARTS[h].limits, why: `limite del ${HEARTS[h].name}` })),
+    ...Object.values(c.equip).filter(e => e && itemDef(e).limits).map(e => ({ L: itemDef(e!).limits!, why: `limite della ${itemDef(e!).name}` })),
+  ];
+  for (const { L, why } of sources) {
     if (it.slot === 'corpo' && L.noBody) return why;
     if (it.slot === 'corpo' && L.maxBodyDef !== undefined && (it.def ?? 0) > L.maxBodyDef) return why;
     if (it.slot === 'testa' && L.noHelm && (it.def ?? 0) > 0) return why;
@@ -126,6 +138,7 @@ export function gainPR(c: Character, amount: number): string[] {
   if (has(c, 'saggio')) amount = Math.floor(amount * 1.5);
   for (const it of items(c)) for (const a of it.abilities) {
     if (c.mastered.includes(a)) continue;
+    if (ABILITIES[a].kind === 'arte' && !hasVestigia(c)) continue; // senza Vestigia le abilita' non si imparano
     c.pr[a] = (c.pr[a] ?? 0) + amount;
     if (c.pr[a] >= ABILITIES[a].pr) { c.mastered.push(a); delete c.pr[a]; out.push(`${c.name} ha imparato ${ABILITIES[a].name}!`); }
   }
@@ -190,4 +203,13 @@ export function insertHeart(relic: string, heart: string): { id?: string; error?
   if (inside.length >= d.reliquary.sockets) return { error: 'Il reliquiario è pieno.' };
   if (inside.includes(heart)) return { error: 'Quella Vestigia è già dentro.' };
   return { id: `${relic.split('|')[0]}|${[...inside, heart].join(',')}` };
+}
+
+/** Bottino di classe a fine scontro: un oggetto di classe o null. Si preferiscono gli oggetti che il party non ha. */
+export function classDrop(maxLevel: number, floor: number, owned: Set<string>, rnd: () => number = Math.random): string | null {
+  if (rnd() * 100 >= CLASS_DROP.base + CLASS_DROP.perLevel * maxLevel) return null;
+  const pool = DROPPABLE.filter(id => floor >= CLASS_DROP.eliteFromFloor || !HEARTS[ITEMS[id].req!].needs);
+  const fresh = pool.filter(id => !owned.has(id));
+  const from = fresh.length ? fresh : pool;
+  return from.length ? from[Math.floor(rnd() * from.length)] : null;
 }

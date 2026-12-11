@@ -16,7 +16,7 @@ export const STAT_NAMES: Record<StatKey, string> = {
 export const ADVENTURER = { name: 'Avventuriero', hitDie: 8, baseDef: 2, atkPerLevel: 0.75 };
 
 // Posti dell'equipaggiamento: arma, corpo, testa e due accessori. I reliquiari si portano come accessori.
-// Le Vestigia (i Cuori di classe) non si indossano da sole: si incastonano per sempre in un reliquiario.
+// Le Vestigia di classe non si indossano da sole: si incastonano per sempre in un reliquiario.
 export type ItemSlot = 'arma' | 'corpo' | 'testa' | 'acc' | 'vestigia';
 export type Slot = 'arma' | 'corpo' | 'testa' | 'v1' | 'v2';
 export const SLOT_NAMES: Record<Slot, string> = { arma: 'Arma', corpo: 'Corpo', testa: 'Testa', v1: 'Accessorio I', v2: 'Accessorio II' };
@@ -30,11 +30,11 @@ export const itemSlotOf = (sl: Slot): ItemSlot => (sl === 'v1' || sl === 'v2' ? 
 export interface RelicBonus { hp?: number; atk?: number; def?: number; charges?: number }
 export interface ReliquaryDef { sockets: number; full: RelicBonus; fullDesc: string }
 
-// ---- Cuori delle classi ------------------------------------------------------
-// Otto artefatti, uno per ogni classe classica del genere, da indossare nelle Vestigia.
-// Chi indossa un Cuore puo' usare l'equipaggiamento riservato a quella classe e ottiene l'abilita' omonima,
+// ---- Vestigia delle classi ---------------------------------------------------
+// Otto Vestigia, una per ogni classe classica del genere, da incastonare in un reliquiario.
+// Chi porta una Vestigia puo' usare l'equipaggiamento riservato a quella classe e ottiene l'abilita' omonima,
 // ma ne subisce i limiti finche' lo indossa. Imparata per sempre (costa molti PR), l'abilita' da' accesso
-// a quell'equipaggiamento anche senza il Cuore, e senza limiti.
+// a quell'equipaggiamento anche senza la Vestigia, e senza limiti.
 export const MAGIC = ['scintilla', 'sonno', 'cura', 'velo'];
 export interface HeartLimits {
   bans?: string[];       // abilita' che non si possono usare
@@ -46,21 +46,21 @@ export interface HeartLimits {
 }
 export interface HeartDef { name: string; heart: string; needs?: [string, string]; limits: HeartLimits; limitDesc: string }
 export const HEARTS: Record<string, HeartDef> = {
-  guerriero: { name: 'Guerriero', heart: 'Cuore del Guerriero', limits: { bans: MAGIC }, limitDesc: 'Non può usare magie' },
-  mago: { name: 'Mago', heart: 'Cuore del Mago', limits: { maxBodyDef: 1, noHelm: true }, limitDesc: 'Niente armature (corpo oltre Dif 1) né elmi' },
-  sacerdote: { name: 'Sacerdote', heart: 'Cuore del Sacerdote', limits: { noEdge: true }, limitDesc: 'Niente armi da taglio' },
-  ladro: { name: 'Ladro', heart: 'Cuore del Ladro', limits: { maxBodyDef: 2 }, limitDesc: 'Niente armature pesanti (corpo oltre Dif 2)' },
-  saggio: { name: 'Saggio', heart: 'Cuore del Saggio', needs: ['mago', 'sacerdote'], limits: { maxBodyDef: 1, noEdge: true }, limitDesc: 'Niente armature (corpo oltre Dif 1) né armi da taglio' },
-  samurai: { name: 'Samurai', heart: 'Cuore del Samurai', needs: ['guerriero', 'mago'], limits: { noRanged: true, maxBodyDef: 3 }, limitDesc: 'Niente armi a distanza né corazze oltre Dif 3' },
-  paladino: { name: 'Paladino', heart: 'Cuore del Paladino', needs: ['guerriero', 'sacerdote'], limits: { noRanged: true, bans: ['critico', 'trappole'] }, limitDesc: 'Niente armi a distanza, Occhio critico né Fiuto per trappole' },
-  ombra: { name: 'Ombra', heart: "Cuore dell'Ombra", needs: ['guerriero', 'ladro'], limits: { noBody: true, bans: MAGIC }, limitDesc: 'Niente sul corpo e niente magie' },
+  guerriero: { name: 'Guerriero', heart: 'Vestigia del Guerriero', limits: { bans: MAGIC }, limitDesc: 'Non può usare magie' },
+  mago: { name: 'Mago', heart: 'Vestigia del Mago', limits: { maxBodyDef: 1, noHelm: true }, limitDesc: 'Niente armature (corpo oltre Dif 1) né elmi' },
+  sacerdote: { name: 'Sacerdote', heart: 'Vestigia del Sacerdote', limits: { noEdge: true }, limitDesc: 'Niente armi da taglio' },
+  ladro: { name: 'Ladro', heart: 'Vestigia del Ladro', limits: { maxBodyDef: 2 }, limitDesc: 'Niente armature pesanti (corpo oltre Dif 2)' },
+  saggio: { name: 'Saggio', heart: 'Vestigia del Saggio', needs: ['mago', 'sacerdote'], limits: { maxBodyDef: 1, noEdge: true }, limitDesc: 'Niente armature (corpo oltre Dif 1) né armi da taglio' },
+  samurai: { name: 'Samurai', heart: 'Vestigia del Samurai', needs: ['guerriero', 'mago'], limits: { noRanged: true, maxBodyDef: 3 }, limitDesc: 'Niente armi a distanza né corazze oltre Dif 3' },
+  paladino: { name: 'Paladino', heart: 'Vestigia del Paladino', needs: ['guerriero', 'sacerdote'], limits: { noRanged: true, bans: ['critico', 'trappole'] }, limitDesc: 'Niente armi a distanza, Occhio critico né Fiuto per trappole' },
+  ombra: { name: 'Ombra', heart: "Vestigia dell'Ombra", needs: ['guerriero', 'ladro'], limits: { noBody: true, bans: MAGIC }, limitDesc: 'Niente sul corpo e niente magie' },
 };
 export const HEART_PR = 200;
 
 export type AbilityKind = 'arte' | 'tratto';
 export interface AbilityDef {
   name: string;
-  kind: AbilityKind;      // arte = azione in combattimento (costa cariche), tratto = effetto passivo
+  kind: AbilityKind;      // 'arte' = abilita' (azione in combattimento, costa cariche), 'tratto' = effetto passivo
   pr: number;             // Punti Risonanza per impararla per sempre
   cost?: number;          // arti: cariche; tratti: punti Vigore per tenerlo attivo
   target?: 'enemy' | 'group' | 'ally' | 'party';
@@ -88,7 +88,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   tiratore: { name: 'Tiratore', kind: 'tratto', pr: 25, cost: 2, desc: '+2 danni con armi a distanza' },
   rapido: { name: 'Colpo rapido', kind: 'tratto', pr: 60, cost: 4, desc: 'Attacca due volte con l\'attacco normale' },
   pelle: { name: 'Pelle dura', kind: 'tratto', pr: 35, cost: 3, desc: 'Subisce 1 danno in meno dai colpi (minimo 1)' },
-  // abilita' di classe, date dai Cuori: costano 4 Vigore e 200 PR
+  // abilita' di classe, date dalle Vestigia: costano 4 Vigore e 200 PR
   guerriero: { name: 'Guerriero', kind: 'tratto', pr: 200, cost: 4, desc: 'Equipaggiamento da Guerriero; +2 danni in mischia' },
   mago: { name: 'Mago', kind: 'tratto', pr: 200, cost: 4, desc: 'Equipaggiamento da Mago; +2 cariche massime' },
   sacerdote: { name: 'Sacerdote', kind: 'tratto', pr: 200, cost: 4, desc: 'Equipaggiamento da Sacerdote; le cure +3 PV' },
@@ -121,8 +121,13 @@ export interface ItemDef {
   abilities: string[];
   price: number;       // prezzo in bottega (si rivende a meta')
   shop?: boolean;
-  req?: string;        // classe richiesta: serve il suo Cuore o l'abilita' di classe attiva
+  req?: string;        // classe richiesta: serve la sua Vestigia o l'abilita' di classe attiva
   reliquary?: ReliquaryDef;
+  grants?: string[];   // oggetti di classe che si possono indossare finche' questo e' portato (Medaglie)
+  limits?: HeartLimits; // limiti all'equipaggiamento finche' e' portato (Medaglie)
+  limitDesc?: string;
+  unsellable?: boolean; // non si vende in bottega (le Vestigia)
+  device?: { charges: number; spells: string[] }; // oggetto a cariche proprie: lancia queste abilita' anche senza Vestigia
 }
 
 export const ITEMS: Record<string, ItemDef> = {
@@ -161,11 +166,66 @@ export const ITEMS: Record<string, ItemDef> = {
   usbergo: { name: 'Usbergo del Paladino', slot: 'corpo', def: 3, abilities: ['velo', 'robusto'], price: 240, shop: true, req: 'paladino' },
   stelle: { name: 'Stelle da lancio', slot: 'arma', dmg: [1, 6, 0], ranged: true, abilities: ['mirato', 'tiratore'], price: 180, shop: true, req: 'ombra' },
   fascia: { name: 'Fascia nera', slot: 'testa', abilities: ['rapido', 'veglia'], price: 200, shop: true, req: 'ombra' },
+  // equipaggiamento di classe aggiuntivo (rispetta i limiti della Vestigia della classe)
+  lancia: { name: 'Lancia da guardia', slot: 'arma', dmg: [1, 8, 1], abilities: ['mirato', 'robusto'], price: 240, shop: true, req: 'guerriero' },
+  mazzaferro: { name: 'Mazza ferrata', slot: 'arma', dmg: [1, 10, 0], abilities: ['spacca', 'pelle'], price: 230, shop: true, req: 'guerriero' },
+  maglia: { name: 'Cotta di maglia', slot: 'corpo', def: 3, abilities: ['robusto'], price: 180, shop: true, req: 'guerriero' },
+  elmochiuso: { name: 'Elmo chiuso', slot: 'testa', def: 2, abilities: ['pelle', 'veglia'], price: 180, shop: true, req: 'guerriero' },
+  bracciali: { name: 'Bracciali da duello', slot: 'acc', def: 1, atk: 1, abilities: ['doppio'], price: 160, shop: true, req: 'guerriero' },
+  bastonerune: { name: 'Bastone delle rune', slot: 'arma', dmg: [1, 6, 0], abilities: ['fiamma', 'risparmio'], price: 230, shop: true, req: 'mago' },
+  manto: { name: 'Manto arcano', slot: 'corpo', def: 1, abilities: ['velo', 'risparmio'], price: 210, shop: true, req: 'mago' },
+  cappello: { name: 'Cappello a punta', slot: 'testa', abilities: ['risparmio', 'veglia'], price: 150, shop: true, req: 'mago' },
+  grimorio: { name: 'Grimorio cinereo', slot: 'acc', abilities: ['sonno', 'fiamma'], price: 200, shop: true, req: 'mago' },
+  flagello: { name: 'Flagello votivo', slot: 'arma', dmg: [1, 6, 1], abilities: ['spacca', 'devozione'], price: 200, shop: true, req: 'sacerdote' },
+  pastorale: { name: 'Pastorale', slot: 'arma', dmg: [1, 6, 0], abilities: ['cura', 'veglia'], price: 190, shop: true, req: 'sacerdote' },
+  benedetta: { name: 'Cotta benedetta', slot: 'corpo', def: 3, abilities: ['velo', 'robusto'], price: 230, shop: true, req: 'sacerdote' },
+  cuffia: { name: 'Cuffia di maglia', slot: 'testa', def: 1, abilities: ['pelle', 'devozione'], price: 150, shop: true, req: 'sacerdote' },
+  rosario: { name: "Rosario d'osso", slot: 'acc', abilities: ['cura', 'devozione'], price: 170, shop: true, req: 'sacerdote' },
+  balestra: { name: 'Balestra leggera', slot: 'arma', dmg: [1, 8, 0], ranged: true, abilities: ['mirato', 'tiratore'], price: 220, shop: true, req: 'ladro' },
+  coltelli: { name: 'Coltelli da lancio', slot: 'arma', dmg: [1, 4, 1], ranged: true, abilities: ['critico', 'tiratore'], price: 170, shop: true, req: 'ladro' },
+  rinforzato: { name: 'Cuoio rinforzato', slot: 'corpo', def: 2, abilities: ['trappole', 'robusto'], price: 170, shop: true, req: 'ladro' },
+  maschera: { name: 'Maschera di velluto', slot: 'testa', abilities: ['critico', 'veglia'], price: 160, shop: true, req: 'ladro' },
+  grimaldelli: { name: "Grimaldelli d'argento", slot: 'acc', abilities: ['trappole', 'precisione'], price: 140, shop: true, req: 'ladro' },
+  giudizio: { name: 'Bastone del giudizio', slot: 'arma', dmg: [1, 6, 1], abilities: ['velo', 'fiamma'], price: 260, shop: true, req: 'saggio' },
+  stola: { name: 'Stola del Saggio', slot: 'corpo', def: 1, abilities: ['devozione', 'risparmio'], price: 230, shop: true, req: 'saggio' },
+  gemella: { name: 'Lama corta gemella', slot: 'arma', edge: true, dmg: [1, 6, 1], abilities: ['doppio', 'rapido'], price: 260, shop: true, req: 'samurai' },
+  laccata: { name: 'Corazza laccata', slot: 'corpo', def: 3, abilities: ['pelle', 'precisione'], price: 260, shop: true, req: 'samurai' },
+  giuramento: { name: 'Martello del giuramento', slot: 'arma', dmg: [1, 10, 0], abilities: ['spacca', 'cura'], price: 270, shop: true, req: 'paladino' },
+  crestato: { name: 'Elmo crestato', slot: 'testa', def: 2, abilities: ['velo', 'veglia'], price: 220, shop: true, req: 'paladino' },
+  artigli: { name: 'Artigli di ferro', slot: 'arma', edge: true, dmg: [1, 6, 1], abilities: ['critico', 'rapido'], price: 250, shop: true, req: 'ombra' },
+  silente: { name: 'Cappuccio silente', slot: 'testa', def: 1, abilities: ['trappole', 'critico'], price: 200, shop: true, req: 'ombra' },
 };
-// le Vestigia: le quattro base si ottengono sconfiggendo i loro boss nell'Atrio; le avanzate per ora in bottega
+// le Vestigia: le quattro base dai boss dell'Atrio, le avanzate dalle Vestigia Antiche del Sacrario.
+// Non si comprano e non si vendono (gli id restano cuore_* per i salvataggi).
 for (const [id, h] of Object.entries(HEARTS)) {
-  ITEMS[`cuore_${id}`] = { name: h.heart, slot: 'vestigia', abilities: [id], price: h.needs ? 600 : 400, shop: false }; // tutti i Cuori si ottengono solo dai boss del tempio
+  ITEMS[`cuore_${id}`] = { name: h.heart, slot: 'vestigia', abilities: [id], price: 0, shop: false, unsellable: true };
 }
+// Medaglie di classe (economiche, per l'inizio del gioco prima delle Vestigia): una parte di cio' che dona la Vestigia,
+// solo come equipaggiamento. Ognuna permette un'arma e un'armatura della sua classe e, finche' e' portata, vieta
+// l'equipaggiamento che la classe non usa. Nessuna abilita'.
+export const MEDALS: Record<string, { name: string; grants: [string, string]; limits: HeartLimits; limitDesc: string }> = { // solo le quattro classi base
+  guerriero: { name: 'Medaglia al Valore', grants: ['lancia', 'maglia'], limits: { noRanged: true }, limitDesc: 'Niente armi a distanza' },
+  mago: { name: 'Medaglia del Sapere', grants: ['bastonerune', 'manto'], limits: { maxBodyDef: 1, noHelm: true }, limitDesc: 'Niente armature (corpo oltre Dif 1) né elmi' },
+  sacerdote: { name: 'Medaglia Sacra', grants: ['flagello', 'benedetta'], limits: { noEdge: true }, limitDesc: 'Niente armi da taglio' },
+  ladro: { name: 'Medaglia Annerita', grants: ['coltelli', 'rinforzato'], limits: { maxBodyDef: 2 }, limitDesc: 'Niente armature pesanti (corpo oltre Dif 2)' },
+};
+for (const [cls, m] of Object.entries(MEDALS)) {
+  ITEMS[`medaglia_${cls}`] = { name: m.name, slot: 'acc', abilities: [], grants: [...m.grants], limits: m.limits, limitDesc: m.limitDesc, price: 50, shop: true };
+}
+// In bottega, tra gli oggetti di classe, si vendono solo quelli che una Medaglia permette di indossare;
+// gli altri restano legati alle Vestigia e non si comprano.
+const MEDAL_GEAR = new Set(Object.values(MEDALS).flatMap(m => m.grants));
+for (const [id, it] of Object.entries(ITEMS)) if (it.req && !MEDAL_GEAR.has(id)) it.shop = false;
+// Gli oggetti di classe che non si comprano si trovano come bottino dei nemici (non dei boss).
+// VALORI PROVVISORI: probabilita' per vittoria = base + perLevel x livello del mostro piu' forte;
+// gli oggetti delle classi d'elite cadono solo dal piano eliteFromFloor in giu' (1 = Sacrario).
+export const CLASS_DROP = { base: 5, perLevel: 2, eliteFromFloor: 1 };
+export const DROPPABLE = Object.keys(ITEMS).filter(id => ITEMS[id].req && !ITEMS[id].shop);
+// Lume votivo (confermato l'11 dicembre): oggetto unico del party, portato come accessorio, donato dalla guida del tutorial. Ha cariche sue
+// (non quelle del personaggio) e lancia Cura e Scintilla anche senza Vestigia; si ricarica ai bracieri votivi
+// ('R' nelle mappe), ognuno una volta sola finche' il party non riposa alla locanda.
+export const LUME = 'lume';
+ITEMS[LUME] = { name: 'Lume votivo', slot: 'acc', abilities: [], price: 0, unsellable: true, device: { charges: 4, spells: ['cura', 'scintilla'] } };
 Object.assign(ITEMS, {
   rel_legno: { name: 'Reliquiario di legno', slot: 'acc', abilities: [], price: 120, shop: true,
     reliquary: { sockets: 1, full: { hp: 4 }, fullDesc: '+4 PV massimi' } },
@@ -302,7 +362,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     special: { every: 3, kind: 'back', dice: [1, 6, 1], text: 'svanisce e colpisce la seconda fila!' },
   },
   // Sacrario delle Vestigia (secondo piano del tempio): le Vestigia Antiche, una per classe base,
-  // custodiscono i Cuori delle classi avanzate.
+  // custodiscono le Vestigia delle classi avanzate.
   vguerriero2: {
     id: 'vguerriero2', name: 'Vestigia Antica del Guerriero', plural: 'Vestigia Antica del Guerriero', unknownName: 'armatura incrinata',
     hp: [1, 1, 70], def: 3, atk: 6, dmg: [1, 10, 1], attacks: 2, xp: 300, gold: [10, 10, 40], count: [1, 1], level: 6, pr: 20,
@@ -331,7 +391,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
 
 export const RANDOM_TABLE = ['guscio', 'guscio', 'minatore', 'falena', 'falena', 'mastino'];
 
-// Legenda: # muro, . pavimento, < scale per la citta, D porta, T trappola, C scrigno, B guardiano, L leva,
+// Legenda: # muro, . pavimento, < scale per la citta, D porta, T trappola, C scrigno, B guardiano, L leva, R braciere votivo,
 // \\ e / corridoi diagonali (vedi grid.ts)
 export const FLOOR1 = [
   '################',
@@ -341,7 +401,7 @@ export const FLOOR1 = [
   '#.###.....L###.#',
   '#...#.####.....#',
   '###.#.#.##.#####',
-  '#...#......#..B#',
+  '#...#..R...#..B#',
   '#.#.######.#D#.#',
   '#.#....#..T#.#.#',
   '#.#####\\####.#.#',

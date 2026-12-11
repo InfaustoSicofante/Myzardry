@@ -112,7 +112,7 @@ export class DungeonView {
       // muri solo sui lati che confinano con roccia
       for (const seg of wallSegments(this.map, x, y)) addWall(cx, cz, seg);
       const key = `${x},${y}`;
-      if (ch === 'D') {
+      if (ch === 'D' || ch === 'K') {
         const ns = solid(x - 1, y) && solid(x + 1, y); // corridoio nord-sud
         const door = new THREE.Mesh(new THREE.BoxGeometry(CELL, WALL_H, 0.12), doorMat);
         door.position.set(cx, WALL_H / 2, cz);
@@ -143,6 +143,17 @@ export class DungeonView {
         arm.position.set(0, 0.6, 0); arm.rotation.z = 0.5; g.add(arm);
         const knob = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshLambertMaterial({ color: 0xb03020 }));
         knob.position.set(-0.22, 1.02, 0); g.add(knob);
+        g.position.set(cx, 0, cz);
+        this.level.add(g);
+      } else if (ch === 'R') {
+        // braciere votivo: coppa di pietra con una fiamma che brilla da sola
+        const g = new THREE.Group();
+        const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 0.7, 8), new THREE.MeshLambertMaterial({ color: 0x6a645c }));
+        foot.position.y = 0.35; g.add(foot);
+        const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.18, 0.18, 10), new THREE.MeshLambertMaterial({ color: 0x4a443e }));
+        bowl.position.y = 0.78; g.add(bowl);
+        const flame = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.38, 8), new THREE.MeshBasicMaterial({ color: 0xffb347 }));
+        flame.position.y = 1.05; g.add(flame);
         g.position.set(cx, 0, cz);
         this.level.add(g);
       } else if (ch === 'P') {
