@@ -10,7 +10,8 @@
     "editor": "vite --open /editor.html",
     "build:editor": "EDITOR=1 vite build",
     "test:bottino": "rolldown tools/test-bottino.ts --file node_modules/.cache/test-bottino.mjs --platform node > /dev/null && node node_modules/.cache/test-bottino.mjs",
-    "test:regole": "rolldown tools/test-regole.ts --file node_modules/.cache/test-regole.mjs --platform node > /dev/null && node node_modules/.cache/test-regole.mjs"
+    "test:regole": "rolldown tools/test-regole.ts --file node_modules/.cache/test-regole.mjs --platform node > /dev/null && node node_modules/.cache/test-regole.mjs",
+    "test:rilievo": "rolldown tools/test-rilievo.ts --file node_modules/.cache/test-rilievo.mjs --platform node > /dev/null && node node_modules/.cache/test-rilievo.mjs"
   },
   "keywords": [],
   "author": "",
