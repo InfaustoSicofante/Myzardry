@@ -203,7 +203,7 @@ for (const [id, h] of Object.entries(HEARTS)) {
 // Medaglie di classe (economiche, per l'inizio del gioco prima delle Vestigia): una parte di cio' che dona la Vestigia,
 // solo come equipaggiamento. Ognuna permette un'arma e un'armatura della sua classe e, finche' e' portata, vieta
 // l'equipaggiamento che la classe non usa. Nessuna abilita'.
-const MEDALS: Record<string, { name: string; grants: [string, string]; limits: HeartLimits; limitDesc: string }> = { // solo le quattro classi base
+export const MEDALS: Record<string, { name: string; grants: [string, string]; limits: HeartLimits; limitDesc: string }> = { // solo le quattro classi base
   guerriero: { name: 'Medaglia al Valore', grants: ['lancia', 'maglia'], limits: { noRanged: true }, limitDesc: 'Niente armi a distanza' },
   mago: { name: 'Medaglia del Sapere', grants: ['bastonerune', 'manto'], limits: { maxBodyDef: 1, noHelm: true }, limitDesc: 'Niente armature (corpo oltre Dif 1) né elmi' },
   sacerdote: { name: 'Medaglia Sacra', grants: ['flagello', 'benedetta'], limits: { noEdge: true }, limitDesc: 'Niente armi da taglio' },
@@ -221,7 +221,7 @@ for (const [id, it] of Object.entries(ITEMS)) if (it.req && !MEDAL_GEAR.has(id))
 // gli oggetti delle classi d'elite cadono solo dal piano eliteFromFloor in giu' (1 = Sacrario).
 export const CLASS_DROP = { base: 5, perLevel: 2, eliteFromFloor: 1 };
 export const DROPPABLE = Object.keys(ITEMS).filter(id => ITEMS[id].req && !ITEMS[id].shop);
-// Lume votivo (NOME E NUMERI PROVVISORI): oggetto unico del party, portato come accessorio. Ha cariche sue
+// Lume votivo (confermato l'11 dicembre): oggetto unico del party, portato come accessorio, donato dalla guida del tutorial. Ha cariche sue
 // (non quelle del personaggio) e lancia Cura e Scintilla anche senza Vestigia; si ricarica ai bracieri votivi
 // ('R' nelle mappe), ognuno una volta sola finche' il party non riposa alla locanda.
 export const LUME = 'lume';
@@ -282,7 +282,7 @@ export function makeParty(): Character[] {
     c('Brann', 'Ferrigno', 13, [16, 10, 16, 7, 9, 9], { arma: 'ascia', corpo: 'cuoio' }, ['robusto']),
     c('Ilsa', 'Umana', 11, [15, 12, 13, 10, 10, 11], { arma: 'spada', corpo: 'cuoio' }, ['robusto']),
     c('Corvo', 'Lucigno', 8, [10, 17, 10, 11, 9, 16], { arma: 'pugnale', corpo: 'giaco', v1: 'lanterna' }, ['critico']),
-    c('Odo', 'Cineride', 9, [12, 9, 12, 10, 16, 8], { arma: 'mazza', corpo: 'tunica', v1: LUME }, ['devozione']),
+    c('Odo', 'Cineride', 9, [12, 9, 12, 10, 16, 8], { arma: 'mazza', corpo: 'tunica' }, ['devozione']),
     c('Maelis', 'Silvana', 6, [8, 13, 8, 17, 11, 10], { arma: 'bastone', corpo: 'mantello' }, ['risparmio']),
     c('Tessa', 'Silvana', 6, [8, 14, 9, 16, 10, 12], { arma: 'fionda', corpo: 'mantello', v1: 'ciondolo' }, ['tiratore']),
   ];

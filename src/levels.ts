@@ -1,6 +1,7 @@
 // Livelli del dungeon. Legenda delle mappe:
 // # muro, . pavimento, < scale verso l'alto, > scale verso il basso, D porta, T trappola, C scrigno,
 // B boss (quale boss: campo bosses), F scontro fisso (campo fights), P miasma, R braciere votivo (ricarica il Lume),
+// K porta chiusa a chiave (si apre con la Chiave del Sacrario), N personaggio non giocante (campo npcs),
 // \ e / corridoi diagonali.
 import { FLOOR1 } from './data';
 
@@ -18,7 +19,12 @@ export interface LevelDef {
   rate: number;                         // probabilita' di incontro per passo (%)
   wings?: Record<string, string>;       // cella del boss -> nome della prova, per i messaggi
   rotors?: Rotor[];                     // sezioni quadrate che ruotano di 90° azionando una leva 'L'
+  tips?: Record<string, string>;        // cella -> consiglio mostrato la prima volta che ci si passa (tutorial)
+  npcs?: Record<string, string>;        // cella 'N' -> personaggio non giocante
 }
+
+/** Piano del tutorial (sopra l'Atrio). */
+export const TUTORIAL = -1;
 
 /** Sezione rotante: il quadrato size x size con angolo in alto a sinistra (x, y) ruota in senso orario
  *  ogni volta che si aziona la leva nella cella `lever`. Dentro il quadrato solo '#', '.', '\\' e '/'. */
@@ -55,7 +61,7 @@ const ATRIO = [
   '#######.....#######',
   '#B.T.TD..R..D.F..B#',
   '#######.....#######',
-  '#######C....>######',
+  '#######C....K>#####',
   '#########D#########',
   '#########P#########',
   '#########P#########',
@@ -90,12 +96,43 @@ const SACRARIO = [
   '###################',
 ];
 
+// Galleria dei Novizi (NOME PROVVISORIO): breve percorso guidato prima dell'Atrio. Una guida dona le Medaglie
+// e il Lume votivo; poi porta, trappola, scrigno, uno scontro facile, un braciere e le scale per l'Atrio.
+const NOVIZI = [
+  '#############',
+  '#<.N.D...T.C#',
+  '##########.##',
+  '#>....R...F.#',
+  '#############',
+];
+
 export const LEVELS: Record<number, LevelDef> = {
+  [TUTORIAL]: {
+    name: 'Galleria dei Novizi',
+    map: NOVIZI,
+    start: { x: 1, y: 1, dir: 2 },
+    up: 'town', down: 0,
+    bosses: {},
+    fights: { '10,3': ['guscio'] },
+    chests: { '11,1': 'guanti' },
+    random: [],
+    rate: 0,
+    npcs: { '3,1': 'guida' },
+    tips: {
+      '2,1': 'Una figura con una lanterna vi aspetta poco più avanti. Camminate verso di lei (W).',
+      '4,1': 'Le porte si aprono camminandoci contro.',
+      '8,1': 'Il pavimento davanti sembra smosso: le trappole feriscono il party. Chi ha Fiuto per trappole può evitarle.',
+      '10,1': "C'è uno scrigno a est: gli scrigni si aprono passandoci sopra. M apre la mappa, I l'equipaggiamento.",
+      '10,2': 'Qualcosa si muove più avanti: è uno scontro obbligato. In combattimento 1 attacca, 2 para, 3 usa le abilità; in mischia colpisce solo la prima fila.',
+      '7,3': 'Il braciere votivo davanti ricarica il Lume votivo. Ognuno funziona una volta finché non riposate alla locanda.',
+      '3,3': "Le scale scendono all'Atrio delle Vestigia: premete Invio sopra le scale. Da ora la città vi porterà direttamente nell'Atrio.",
+    },
+  },
   0: {
     name: 'Atrio delle Vestigia',
     map: ATRIO,
     start: { x: 7, y: 7, dir: 2 },
-    arrive: { x: 12, y: 11, dir: 6 },
+    arrive: { x: 13, y: 11, dir: 6 },
     up: 'town', down: 1,
     bosses: { '9,1': 'vguerriero', '1,9': 'vladro', '17,9': 'vmago', '9,17': 'vsacerdote' },
     fights: { '9,3': ['minatore'], '9,5': ['mastino'], '14,9': ['falena', 'falena'] },

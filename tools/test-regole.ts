@@ -21,7 +21,9 @@ ok(odo.pr.cura === 10, 'con una Vestigia le abilità guadagnano PR');
 brann.equip.v2 = 'rel_legno';
 ok(!hasVestigia(brann) && arts(brann).length === 0, 'un reliquiario vuoto non basta');
 // Lume votivo: lo porta Odo all'inizio, lancia Cura e Scintilla, un braciere in ogni piano del tempio e nel Piano 1
-ok(makeParty()[3].equip.v1 === LUME, 'Odo parte con il Lume votivo');
+ok(!makeParty().some(c => c.equip.v1 === LUME || c.equip.v2 === LUME), 'il Lume lo dona la guida, nessuno parte con lui');
+ok(Object.values(LEVELS[-1].npcs ?? {}).includes('guida'), 'la guida sta nel tutorial');
+ok(LEVELS[0].map.some(r => r.includes('K')), "nell'Atrio c'è la porta chiusa del Sacrario");
 ok(JSON.stringify(ITEMS[LUME].device?.spells) === '["cura","scintilla"]', 'il Lume lancia Cura e Scintilla');
-for (const f of [0, 1, 2]) ok(LEVELS[f].map.some(r => r.includes('R')), `manca il braciere votivo in ${LEVELS[f].name}`);
+for (const f of [-1, 0, 1, 2]) ok(LEVELS[f].map.some(r => r.includes('R')), `manca il braciere votivo in ${LEVELS[f].name}`);
 console.log('regole ok');

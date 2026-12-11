@@ -112,7 +112,7 @@ export class DungeonView {
       // muri solo sui lati che confinano con roccia
       for (const seg of wallSegments(this.map, x, y)) addWall(cx, cz, seg);
       const key = `${x},${y}`;
-      if (ch === 'D') {
+      if (ch === 'D' || ch === 'K') {
         const ns = solid(x - 1, y) && solid(x + 1, y); // corridoio nord-sud
         const door = new THREE.Mesh(new THREE.BoxGeometry(CELL, WALL_H, 0.12), doorMat);
         door.position.set(cx, WALL_H / 2, cz);

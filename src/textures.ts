@@ -132,6 +132,19 @@ export function chestTexture() {
 export type MonsterArt = (g: CanvasRenderingContext2D, S: number) => void;
 
 const ART: Record<string, MonsterArt> = {
+  guida(g, S) {
+    // figura incappucciata con una lanterna accesa
+    const grd = g.createRadialGradient(S * 0.7, S * 0.5, 2, S * 0.7, S * 0.5, S * 0.35);
+    grd.addColorStop(0, 'rgba(255,190,90,0.55)'); grd.addColorStop(1, 'rgba(255,190,90,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, S, S);
+    g.fillStyle = '#3a3346';
+    g.beginPath(); g.moveTo(S * 0.5, S * 0.12); g.lineTo(S * 0.72, S * 0.95); g.lineTo(S * 0.28, S * 0.95); g.closePath(); g.fill(); // veste
+    g.fillStyle = '#2a2433'; g.beginPath(); g.arc(S * 0.5, S * 0.24, S * 0.11, 0, 7); g.fill(); // cappuccio
+    g.fillStyle = '#d8c7a8'; g.beginPath(); g.arc(S * 0.5, S * 0.27, S * 0.06, 0, 7); g.fill(); // volto
+    g.strokeStyle = '#6b5a3e'; g.lineWidth = 3; g.beginPath(); g.moveTo(S * 0.6, S * 0.45); g.lineTo(S * 0.7, S * 0.47); g.stroke();
+    g.fillStyle = '#ffcf6a'; g.fillRect(S * 0.66, S * 0.48, S * 0.08, S * 0.1); // lanterna
+    g.strokeStyle = '#4a3a22'; g.strokeRect(S * 0.66, S * 0.48, S * 0.08, S * 0.1);
+  },
   guscio(g, S) {
     // carapace segmentato con crepe incandescenti
     g.fillStyle = '#2c2420';
@@ -219,6 +232,11 @@ const spriteCache = new Map<string, THREE.Texture>();
 /** Sprite del mostro; userData.aspect = larghezza/altezza quando l'immagine e' caricata. */
 export function monsterTexture(id: string) {
   let t = spriteCache.get(id);
+  if (!t && id === 'guida') { // disegnata dal codice, senza immagine
+    const S = 128, [c, g] = canvas(S); ART.guida(g, S);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.userData.aspect = 1;
+    spriteCache.set(id, tex); t = tex;
+  }
   if (!t) {
     const tex = loader.load(`./assets/mon/${id}.png`, img => {
       tex.userData.aspect = img.image.width / img.image.height;
