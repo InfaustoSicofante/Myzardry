@@ -64,6 +64,10 @@ export const hasSyn = (c: Character, id: string) => synergies(c).includes(id);
 
 // ---- Cuori e equipaggiamento di classe ----------------------------------------------
 /** Classi a cui il personaggio ha accesso: il Cuore indossato piu' le abilita' di classe attive. */
+/** Oggetti di classe permessi dai ciondoli indossati. */
+export function granted(c: Character): Set<string> {
+  return new Set(Object.values(c.equip).flatMap(id => (id ? itemDef(id).grants ?? [] : [])));
+}
 export function classAccess(c: Character): Set<string> {
   const out = new Set<string>(wornHearts(c));
   for (const id of Object.keys(HEARTS)) if (has(c, id)) out.add(id);
@@ -73,7 +77,8 @@ export function classAccess(c: Character): Set<string> {
 export function equipBlock(c: Character, id: string, hearts = wornHearts(c)): string | null {
   const it = itemDef(id);
   if (it.slot === 'vestigia') return 'va incastonata in un reliquiario';
-  if (it.req && !classAccess(c).has(it.req) && !hearts.includes(it.req)) return `serve ${HEARTS[it.req].name}`;
+  if (it.req && !classAccess(c).has(it.req) && !hearts.includes(it.req) && !granted(c).has(id))
+    return `serve ${HEARTS[it.req].name} (Cuore, abilità di classe o il suo ciondolo)`;
   for (const cls of heartsIn(id)) {
     const nd = HEARTS[cls].needs;
     if (nd && !nd.every(n => c.mastered.includes(n))) return `per ${HEARTS[cls].name} bisogna aver imparato ${HEARTS[nd[0]].name} e ${HEARTS[nd[1]].name}`;

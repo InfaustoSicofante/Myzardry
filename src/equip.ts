@@ -46,6 +46,7 @@ function itemLine(id: string) {
   if (it.def) bits.push(`Dif +${it.def}`);
   if (it.atk) bits.push(`Att +${it.atk}`);
   if (it.req) bits.push(`serve ${HEARTS[it.req].name}`);
+  if (it.grants) bits.push(`permette di indossare ${it.grants.map(g => itemDef(g).name).join(', ')}`);
   if (it.reliquary) bits.push(`${relicContents(id).length}/${it.reliquary.sockets} Vestigia, pieno: ${it.reliquary.fullDesc}`);
   const h = id.startsWith('cuore_') ? HEARTS[it.abilities[0]] : null;
   if (h) bits.push('Vestigia', `limite: ${h.limitDesc.toLowerCase()}${h.needs ? `; richiede ${HEARTS[h.needs[0]].name} e ${HEARTS[h.needs[1]].name} imparati` : ''}`);

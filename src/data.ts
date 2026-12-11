@@ -123,6 +123,7 @@ export interface ItemDef {
   shop?: boolean;
   req?: string;        // classe richiesta: serve il suo Cuore o l'abilita' di classe attiva
   reliquary?: ReliquaryDef;
+  grants?: string[];   // oggetti di classe che si possono indossare finche' questo e' portato (ciondoli di classe)
 }
 
 export const ITEMS: Record<string, ItemDef> = {
@@ -165,6 +166,16 @@ export const ITEMS: Record<string, ItemDef> = {
 // le Vestigia: le quattro base si ottengono sconfiggendo i loro boss nell'Atrio; le avanzate per ora in bottega
 for (const [id, h] of Object.entries(HEARTS)) {
   ITEMS[`cuore_${id}`] = { name: h.heart, slot: 'vestigia', abilities: [id], price: h.needs ? 600 : 400, shop: false }; // tutti i Cuori si ottengono solo dai boss del tempio
+}
+// Ciondoli di classe: una parte di cio' che dona la Vestigia, solo come equipaggiamento. Ognuno permette di
+// indossare il pezzo di protezione della sua classe; l'arma di classe resta del Cuore. Nessuna abilita', nessun limite.
+const PENDANTS: Record<string, string> = {
+  guerriero: 'piastre', mago: 'veste', sacerdote: 'mitra', ladro: 'ombra',
+  saggio: 'sapere', samurai: 'kabuto', paladino: 'usbergo', ombra: 'fascia',
+};
+for (const [cls, item] of Object.entries(PENDANTS)) {
+  const elite = !!HEARTS[cls].needs;
+  ITEMS[`ciondolo_${cls}`] = { name: `Ciondolo ${cls === 'ombra' ? "dell'" : 'del '}${HEARTS[cls].name}`, slot: 'acc', abilities: [], grants: [item], price: elite ? 260 : 150, shop: true };
 }
 Object.assign(ITEMS, {
   rel_legno: { name: 'Reliquiario di legno', slot: 'acc', abilities: [], price: 120, shop: true,
