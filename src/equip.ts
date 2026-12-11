@@ -1,9 +1,9 @@
 // Schermate di equipaggiamento/abilita' e bottega.
-import { ABILITIES, Character, HEARTS, ITEMS, ITEM_SLOT_NAMES, SLOTS, SLOT_NAMES, SYNERGIES, Slot, itemDef, itemSlotOf, relicBase, relicContents } from './data';
+import { ABILITIES, Character, GESSO, HEARTS, ITEMS, ITEM_SLOT_NAMES, SLOTS, SLOT_NAMES, SYNERGIES, Slot, itemDef, itemSlotOf, relicBase, relicContents } from './data';
 import { available, hasVestigia, charAtk, equipBlockIn, insertHeart, wornHearts, charDef, enforceGear, maxCharges, maxHp, synergies, toggleTrait, vigor, vigorUsed, weapon } from './rules';
 import { sfx } from './audio';
 
-interface PartyState { party: Character[]; inv: string[]; gold: number }
+interface PartyState { party: Character[]; inv: string[]; gold: number; gesso?: number }
 
 const $ = (id: string) => document.getElementById(id)!;
 let keyHandler: ((e: KeyboardEvent) => void) | null = null;
@@ -209,6 +209,9 @@ export function openShop(st: PartyState, onClose: () => void) {
       <div class="msg">${msg}</div>
       <div class="ecols two">
         <div class="card"><div class="sub2">In vendita</div>
+          <div class="shoprow"><div>${GESSO.name} <span class="dim small">· consumabile · ne avete ${st.gesso ?? 0}</span>
+            <div class="small">nel dungeon, G: ciò che l'automappa mostra resta per sempre sulla mappa generale</div></div>
+            <button data-gesso="1" ${st.gold < GESSO.price ? 'disabled' : ''}>Compra ${GESSO.price}</button></div>
           ${stock.map(([id, it]) => `<div class="shoprow"><div>${itemLine(id)} <span class="dim small">· ${ITEM_SLOT_NAMES[it.slot]}</span>
             <div class="small">insegna: ${it.abilities.map(a => `${ABILITIES[a].name}${ABILITIES[a].kind === 'tratto' ? ' (tratto)' : ''}`).join(', ') || '—'}</div>${knownBy(id)}</div>
             <button data-buy="${id}" ${st.gold < it.price ? 'disabled' : ''}>Compra ${it.price}</button></div>`).join('')}
@@ -223,6 +226,11 @@ export function openShop(st: PartyState, onClose: () => void) {
       if (st.gold < ITEMS[id].price) return;
       st.gold -= ITEMS[id].price; st.inv.push(id); sfx('coin');
       msg = `Comprato: ${ITEMS[id].name}. È nello zaino.`; render();
+    }));
+    el.querySelectorAll<HTMLElement>('[data-gesso]').forEach(b => (b.onclick = () => {
+      if (st.gold < GESSO.price) return;
+      st.gold -= GESSO.price; st.gesso = (st.gesso ?? 0) + 1; sfx('coin');
+      msg = `Comprato: ${GESSO.name} (ne avete ${st.gesso}).`; render();
     }));
     el.querySelectorAll<HTMLElement>('[data-sell]').forEach(b => (b.onclick = () => {
       const n = +b.dataset.sell!; const id = st.inv[n];

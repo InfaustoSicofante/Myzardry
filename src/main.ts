@@ -1,5 +1,5 @@
 // Abissi di Morvane – prototipo v0.1
-import { ABILITIES, ADVENTURER, Character, HEARTS, ITEMS, LUME, MEDALS, MONSTERS, itemDef, makeParty, xpForLevel } from './data';
+import { ABILITIES, ADVENTURER, Character, GESSO, HEARTS, ITEMS, LUME, MAP_RADIUS, MEDALS, MONSTERS, itemDef, makeParty, xpForLevel } from './data';
 import { LEVELS, TUTORIAL, levelMap } from './levels';
 import { openEquip, openShop } from './equip';
 import { DIRS, DungeonView } from './renderer';
@@ -17,7 +17,7 @@ const lvl = () => LEVELS[s.floor];
 const $ = (id: string) => document.getElementById(id)!;
 const DIR_NAMES = ['Nord', 'Nord-est', 'Est', 'Sud-est', 'Sud', 'Sud-ovest', 'Ovest', 'Nord-ovest'];
 
-interface FloorState { opened: string[]; chests: string[]; traps: string[]; explored: string[]; done: string[]; rot?: Record<string, number> }
+interface FloorState { opened: string[]; chests: string[]; traps: string[]; explored: string[]; done: string[]; rot?: Record<string, number>; marked?: string[] }
 const emptyFloor = (): FloorState => ({ opened: [], chests: [], traps: [], explored: [], done: [] });
 interface Save {
   party: Character[]; gold: number; where: 'town' | 'dungeon'; inv: string[];
@@ -27,6 +27,7 @@ interface Save {
   floor: number; floors: Record<string, FloorState>; bosses: string[]; layout?: number;
   lume?: number;      // cariche rimaste nel Lume votivo
   springs?: string[]; // bracieri votivi gia' usati ("piano:x,y"), si riaccendono alla locanda
+  gesso?: number;     // Gessi del cartografo nello zaino
   flags?: string[];   // 'tutorial' = la guida ha dato Medaglie e Lume; 'chiave' = Chiave del Sacrario avuta in locanda
   v: number; // 2 = direzioni a 8 passi, 3 = classe unica Avventuriero
 }
@@ -40,7 +41,7 @@ let s: Save = newGame();
 let mode: 'town' | 'explore' | 'combat' | 'automap' | 'gameover' | 'equip' | 'npc' = 'town';
 let busy = false;
 let stepsSinceFight = 0;
-const sets = { opened: new Set<string>(), chests: new Set<string>(), traps: new Set<string>(), explored: new Set<string>(), done: new Set<string>(), known: new Set<string>() };
+const sets = { opened: new Set<string>(), chests: new Set<string>(), traps: new Set<string>(), explored: new Set<string>(), marked: new Set<string>(), done: new Set<string>(), known: new Set<string>() };
 
 function newGame(): Save {
   const party = makeParty();
@@ -48,21 +49,22 @@ function newGame(): Save {
   return {
     party, inv: ['rel_legno'], gold: 120, where: 'town', x: LEVELS[0].start.x, y: LEVELS[0].start.y, dir: LEVELS[0].start.dir,
     opened: [], chests: [], traps: [], explored: [], bossDead: false, known: [], fast: false, v: 3,
-    floor: 0, floors: {}, bosses: [], layout: 2, lume: LUME_MAX, springs: [], flags: [],
+    floor: 0, floors: {}, bosses: [], layout: 2, lume: LUME_MAX, springs: [], flags: [], gesso: GESSO.start,
   };
 }
 /** Carica nei set lo stato del piano corrente. */
 function syncSets() {
   const f = s.floors[s.floor] ?? emptyFloor();
   sets.opened = new Set(f.opened); sets.chests = new Set(f.chests); sets.traps = new Set(f.traps);
-  sets.explored = new Set(f.explored); sets.done = new Set(f.done); sets.known = new Set(s.known);
+  // i piani di prima del Gesso tengono la mappa gia' esplorata
+  sets.explored = new Set(f.explored); sets.marked = new Set(f.marked ?? f.explored); sets.done = new Set(f.done); sets.known = new Set(s.known);
   rot = { ...(f.rot ?? {}) };
 }
 let rot: Record<string, number> = {}; // quarti di giro delle sezioni rotanti del piano corrente
 let loadedFloor: number | null = null; // piano i cui dati sono nei set
 function storeSets() {
   if (loadedFloor === null) return;
-  s.floors[loadedFloor] = { opened: [...sets.opened], chests: [...sets.chests], traps: [...sets.traps], explored: [...sets.explored], done: [...sets.done], rot: { ...rot } };
+  s.floors[loadedFloor] = { opened: [...sets.opened], chests: [...sets.chests], traps: [...sets.traps], explored: [...sets.explored], marked: [...sets.marked], done: [...sets.done], rot: { ...rot } };
   s.known = [...sets.known];
 }
 /** Cambia piano: salva lo stato del piano lasciato e ricostruisce la vista. */
@@ -119,7 +121,7 @@ function load(): boolean {
     if (!data.flags) s.flags = ['tutorial', 'chiave'];
     // dal Lume votivo: i salvataggi senza Lume lo ricevono nello zaino, carico
     if (s.flags!.includes('tutorial') && !s.inv.includes(LUME) && !s.party.some(wearsLume)) { s.inv.push(LUME); s.lume = LUME_MAX; }
-    s.lume ??= LUME_MAX; s.springs ??= [];
+    s.lume ??= LUME_MAX; s.springs ??= []; s.gesso ??= GESSO.start;
     for (const c of s.party) for (const sl of ['v1', 'v2'] as const) {
       const id = c.equip[sl];
       if (id && id.startsWith('cuore_')) { s.inv.push(id); c.equip[sl] = null; } // le Vestigia ora vanno nei reliquiari
@@ -189,6 +191,19 @@ function renderHud() {
   view.setState(sets.opened, sets.chests, sets.traps, k => !!bossAt(k));
 }
 
+/** L'automappa mostra le celle esplorate vicine al party; le altre solo se segnate col Gesso. */
+const nearParty = (x: number, y: number) => Math.max(Math.abs(x - s.x), Math.abs(y - s.y)) <= MAP_RADIUS;
+const shown = (x: number, y: number) => { const k = `${x},${y}`; return sets.marked.has(k) || (sets.explored.has(k) && nearParty(x, y)); };
+/** Usa un Gesso del cartografo: cio' che l'automappa mostra ora resta per sempre sulla mappa generale. */
+function useGesso() {
+  if (!(s.gesso ?? 0)) { log(`Non avete più ${GESSO.name}: lo vende Orzabal in bottega.`, 'dim'); return; }
+  let n = 0;
+  sets.explored.forEach(k => { const [x, y] = k.split(',').map(Number); if (nearParty(x, y) && !sets.marked.has(k)) { sets.marked.add(k); n++; } });
+  if (!n) { log('Questa zona è già segnata sulla mappa: tenete il gesso.', 'dim'); return; }
+  s.gesso = (s.gesso ?? 1) - 1; sfx('map');
+  log(`Segnate ${n} caselle sulla mappa generale con il ${GESSO.name} (ne restano ${s.gesso}).`, 'gold');
+  renderHud();
+}
 function drawMap(cv: HTMLCanvasElement, cell: number, local: boolean) {
   const g = cv.getContext('2d')!;
   g.clearRect(0, 0, cv.width, cv.height);
@@ -198,7 +213,7 @@ function drawMap(cv: HTMLCanvasElement, cell: number, local: boolean) {
   for (let y = oy; y < oy + span; y++) for (let x = ox; x < ox + span; x++) {
     if (x < 0 || y < 0 || x >= W || y >= H) continue;
     const k = `${x},${y}`;
-    if (!sets.explored.has(k) || MAP[y][x] === '#') continue;
+    if (!shown(x, y) || MAP[y][x] === '#') continue;
     const px = (x - ox) * cell, py = (y - oy) * cell;
     const ch = MAP[y][x];
     const alt = lvl().alt, hh = altAt(alt, x, y);
@@ -272,7 +287,7 @@ function explore() {
   DIRS.forEach((d, i) => {
     let x = s.x, y = s.y;
     for (let n = 0; n < 3; n++) {
-      if (!canMove(MAP, x, y, i, lvl().alt)) break;
+      if (!canMove(MAP, x, y, i, lvl().alt)) { if (isBlocker(MAP[y + d.y]?.[x + d.x] ?? '#')) sets.explored.add(`${x + d.x},${y + d.y}`); break; }
       x += d.x; y += d.y;
       sets.explored.add(`${x},${y}`);
       if (MAP[y][x] === 'D' && !sets.opened.has(`${x},${y}`)) break;
@@ -766,7 +781,7 @@ function gameOver() {
 const HELP = `<b style="color:var(--gold)">Comandi</b><br>
 <kbd>W</kbd>/<kbd>↑</kbd> avanti · <kbd>S</kbd>/<kbd>↓</kbd> indietro<br>
 <kbd>A</kbd> <kbd>D</kbd> passo laterale · <kbd>Q</kbd> <kbd>E</kbd> / <kbd>←</kbd> <kbd>→</kbd> ruota (45° nei passaggi diagonali)<br>
-<kbd>M</kbd> mappa · <kbd>I</kbd> equipaggiamento e abilità · <kbd>P</kbd> salva · <kbd>Invio</kbd> usa le scale<br>
+<kbd>M</kbd> mappa · <kbd>G</kbd> gesso (segna la mappa) · <kbd>I</kbd> equipaggiamento e abilità · <kbd>P</kbd> salva · <kbd>Invio</kbd> usa le scale<br>
 <kbd>1-4</kbd> azioni in combattimento · <kbd>R</kbd> ripeti round<br>
 <kbd>V</kbd> velocità combattimento · <kbd>N</kbd> audio sì/no · <kbd>H</kbd> mostra/nascondi aiuto`;
 
@@ -778,7 +793,7 @@ window.addEventListener('keydown', e => {
   if (mode === 'equip') return; // gestito dalla schermata
   if (mode === 'town') { if (document.getElementById('equip')?.classList.contains('hidden') === false) return; if ('123456'.includes(k)) townAction(k); return; }
   if (mode === 'gameover') { if (k === '1') $('go-load').click(); if (k === '2') $('go-new').click(); return; }
-  if (mode === 'automap') { if (k === 'm' || k === 'escape') { sfx('map', 0.7); mode = 'explore'; $('automap').classList.add('hidden'); } return; }
+  if (mode === 'automap') { if (k === 'g') { useGesso(); drawMap($('automap').querySelector('canvas')!, 32, false); $('automap').querySelector('h2')!.textContent = `Mappa – ${lvl().name} · ${GESSO.name}: ${s.gesso ?? 0} (G)`; return; } if (k === 'm' || k === 'escape') { sfx('map', 0.7); mode = 'explore'; $('automap').classList.add('hidden'); } return; }
   if (mode === 'npc') {
     if (k === 'escape' || k === 'backspace') { npcBack(); return; }
     const b = buttons.find(b => b.key.toLowerCase() === k && !b.disabled);
@@ -798,7 +813,8 @@ window.addEventListener('keydown', e => {
     q: [0, -1], arrowleft: [0, -1], e: [0, 1], arrowright: [0, 1],
   };
   if (moves[k]) { e.preventDefault(); const [rel, turn] = moves[k]; step(rel, turn); return; }
-  if (k === 'm') { sfx('map'); mode = 'automap'; $('automap').classList.remove('hidden'); $('automap').querySelector('h2')!.textContent = `Mappa – ${lvl().name}`; drawMap($('automap').querySelector('canvas')!, 32, false); return; }
+  if (k === 'm') { sfx('map'); mode = 'automap'; $('automap').classList.remove('hidden'); $('automap').querySelector('h2')!.textContent = `Mappa – ${lvl().name} · ${GESSO.name}: ${s.gesso ?? 0} (G)`; drawMap($('automap').querySelector('canvas')!, 32, false); return; }
+  if (k === 'g') { useGesso(); return; }
   if (k === 'p') { s.where = 'dungeon'; save(); return; }
   if (k === 'i') { sfx('menu'); mode = 'equip'; openEquip(s, () => { mode = 'explore'; renderParty(); renderHud(); }); return; }
   if (k === 'enter' && MAP[s.y][s.x] === 'L') { pullLever(); return; }

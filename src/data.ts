@@ -224,6 +224,10 @@ export const DROPPABLE = Object.keys(ITEMS).filter(id => ITEMS[id].req && !ITEMS
 // Lume votivo (confermato l'11 dicembre): oggetto unico del party, portato come accessorio, donato dalla guida del tutorial. Ha cariche sue
 // (non quelle del personaggio) e lancia Cura e Scintilla anche senza Vestigia; si ricarica ai bracieri votivi
 // ('R' nelle mappe), ognuno una volta sola finche' il party non riposa alla locanda.
+/** Gesso del cartografo: consumabile che fissa sulla mappa generale cio' che l'automappa mostra (prezzo e dotazione provvisori). */
+export const GESSO = { name: 'Gesso del cartografo', price: 10, start: 2 };
+/** L'automappa ricorda solo le celle entro questa distanza dal party (provvisorio). */
+export const MAP_RADIUS = 4;
 export const LUME = 'lume';
 ITEMS[LUME] = { name: 'Lume votivo', slot: 'acc', abilities: [], price: 0, unsellable: true, device: { charges: 4, spells: ['cura', 'scintilla'] } };
 Object.assign(ITEMS, {
