@@ -183,13 +183,17 @@ export function openEquip(st: PartyState, onClose: () => void) {
 }
 
 // ---- Bottega -------------------------------------------------------------------
+// ordine in bottega: oggetti comuni, poi quelli di classe raggruppati per classe e posto, infine le Vestigia
+const CLS_ORDER = Object.keys(HEARTS), SLOT_ORDER = ['arma', 'corpo', 'testa', 'acc'];
+const shopKey = (id: string, it: { req?: string; slot: string }) =>
+  id.startsWith('cuore_') ? 9000 : it.req ? 1000 + CLS_ORDER.indexOf(it.req) * 10 + SLOT_ORDER.indexOf(it.slot) : 0;
 export function openShop(st: PartyState, onClose: () => void) {
   const el = overlay();
   el.classList.remove('hidden');
   let msg = '';
   const render = () => {
     const stock = Object.entries(ITEMS).filter(([, it]) => it.shop)
-      .sort(([ia, a], [ib, b]) => (ia.startsWith('cuore_') ? 2 : a.req ? 1 : 0) - (ib.startsWith('cuore_') ? 2 : b.req ? 1 : 0));
+      .sort(([ia, a], [ib, b]) => shopKey(ia, a) - shopKey(ib, b));
     const knownBy = (id: string) => {
       const names = st.party.filter(c => itemDef(id).abilities.length && itemDef(id).abilities.every(a => c.mastered.includes(a))).map(c => c.name);
       return names.length ? `<div class="small good">già imparato da: ${names.join(', ')}</div>` : '';
