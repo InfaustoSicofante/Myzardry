@@ -16,7 +16,7 @@ export const STAT_NAMES: Record<StatKey, string> = {
 export const ADVENTURER = { name: 'Avventuriero', hitDie: 8, baseDef: 2, atkPerLevel: 0.75 };
 
 // Posti dell'equipaggiamento: arma, corpo, testa e due accessori. I reliquiari si portano come accessori.
-// Le Vestigia (i Cuori di classe) non si indossano da sole: si incastonano per sempre in un reliquiario.
+// Le Vestigia di classe non si indossano da sole: si incastonano per sempre in un reliquiario.
 export type ItemSlot = 'arma' | 'corpo' | 'testa' | 'acc' | 'vestigia';
 export type Slot = 'arma' | 'corpo' | 'testa' | 'v1' | 'v2';
 export const SLOT_NAMES: Record<Slot, string> = { arma: 'Arma', corpo: 'Corpo', testa: 'Testa', v1: 'Accessorio I', v2: 'Accessorio II' };
@@ -30,11 +30,11 @@ export const itemSlotOf = (sl: Slot): ItemSlot => (sl === 'v1' || sl === 'v2' ? 
 export interface RelicBonus { hp?: number; atk?: number; def?: number; charges?: number }
 export interface ReliquaryDef { sockets: number; full: RelicBonus; fullDesc: string }
 
-// ---- Cuori delle classi ------------------------------------------------------
-// Otto artefatti, uno per ogni classe classica del genere, da indossare nelle Vestigia.
-// Chi indossa un Cuore puo' usare l'equipaggiamento riservato a quella classe e ottiene l'abilita' omonima,
+// ---- Vestigia delle classi ---------------------------------------------------
+// Otto Vestigia, una per ogni classe classica del genere, da incastonare in un reliquiario.
+// Chi porta una Vestigia puo' usare l'equipaggiamento riservato a quella classe e ottiene l'abilita' omonima,
 // ma ne subisce i limiti finche' lo indossa. Imparata per sempre (costa molti PR), l'abilita' da' accesso
-// a quell'equipaggiamento anche senza il Cuore, e senza limiti.
+// a quell'equipaggiamento anche senza la Vestigia, e senza limiti.
 export const MAGIC = ['scintilla', 'sonno', 'cura', 'velo'];
 export interface HeartLimits {
   bans?: string[];       // abilita' che non si possono usare
@@ -46,14 +46,14 @@ export interface HeartLimits {
 }
 export interface HeartDef { name: string; heart: string; needs?: [string, string]; limits: HeartLimits; limitDesc: string }
 export const HEARTS: Record<string, HeartDef> = {
-  guerriero: { name: 'Guerriero', heart: 'Cuore del Guerriero', limits: { bans: MAGIC }, limitDesc: 'Non può usare magie' },
-  mago: { name: 'Mago', heart: 'Cuore del Mago', limits: { maxBodyDef: 1, noHelm: true }, limitDesc: 'Niente armature (corpo oltre Dif 1) né elmi' },
-  sacerdote: { name: 'Sacerdote', heart: 'Cuore del Sacerdote', limits: { noEdge: true }, limitDesc: 'Niente armi da taglio' },
-  ladro: { name: 'Ladro', heart: 'Cuore del Ladro', limits: { maxBodyDef: 2 }, limitDesc: 'Niente armature pesanti (corpo oltre Dif 2)' },
-  saggio: { name: 'Saggio', heart: 'Cuore del Saggio', needs: ['mago', 'sacerdote'], limits: { maxBodyDef: 1, noEdge: true }, limitDesc: 'Niente armature (corpo oltre Dif 1) né armi da taglio' },
-  samurai: { name: 'Samurai', heart: 'Cuore del Samurai', needs: ['guerriero', 'mago'], limits: { noRanged: true, maxBodyDef: 3 }, limitDesc: 'Niente armi a distanza né corazze oltre Dif 3' },
-  paladino: { name: 'Paladino', heart: 'Cuore del Paladino', needs: ['guerriero', 'sacerdote'], limits: { noRanged: true, bans: ['critico', 'trappole'] }, limitDesc: 'Niente armi a distanza, Occhio critico né Fiuto per trappole' },
-  ombra: { name: 'Ombra', heart: "Cuore dell'Ombra", needs: ['guerriero', 'ladro'], limits: { noBody: true, bans: MAGIC }, limitDesc: 'Niente sul corpo e niente magie' },
+  guerriero: { name: 'Guerriero', heart: 'Vestigia del Guerriero', limits: { bans: MAGIC }, limitDesc: 'Non può usare magie' },
+  mago: { name: 'Mago', heart: 'Vestigia del Mago', limits: { maxBodyDef: 1, noHelm: true }, limitDesc: 'Niente armature (corpo oltre Dif 1) né elmi' },
+  sacerdote: { name: 'Sacerdote', heart: 'Vestigia del Sacerdote', limits: { noEdge: true }, limitDesc: 'Niente armi da taglio' },
+  ladro: { name: 'Ladro', heart: 'Vestigia del Ladro', limits: { maxBodyDef: 2 }, limitDesc: 'Niente armature pesanti (corpo oltre Dif 2)' },
+  saggio: { name: 'Saggio', heart: 'Vestigia del Saggio', needs: ['mago', 'sacerdote'], limits: { maxBodyDef: 1, noEdge: true }, limitDesc: 'Niente armature (corpo oltre Dif 1) né armi da taglio' },
+  samurai: { name: 'Samurai', heart: 'Vestigia del Samurai', needs: ['guerriero', 'mago'], limits: { noRanged: true, maxBodyDef: 3 }, limitDesc: 'Niente armi a distanza né corazze oltre Dif 3' },
+  paladino: { name: 'Paladino', heart: 'Vestigia del Paladino', needs: ['guerriero', 'sacerdote'], limits: { noRanged: true, bans: ['critico', 'trappole'] }, limitDesc: 'Niente armi a distanza, Occhio critico né Fiuto per trappole' },
+  ombra: { name: 'Ombra', heart: "Vestigia dell'Ombra", needs: ['guerriero', 'ladro'], limits: { noBody: true, bans: MAGIC }, limitDesc: 'Niente sul corpo e niente magie' },
 };
 export const HEART_PR = 200;
 
@@ -88,7 +88,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   tiratore: { name: 'Tiratore', kind: 'tratto', pr: 25, cost: 2, desc: '+2 danni con armi a distanza' },
   rapido: { name: 'Colpo rapido', kind: 'tratto', pr: 60, cost: 4, desc: 'Attacca due volte con l\'attacco normale' },
   pelle: { name: 'Pelle dura', kind: 'tratto', pr: 35, cost: 3, desc: 'Subisce 1 danno in meno dai colpi (minimo 1)' },
-  // abilita' di classe, date dai Cuori: costano 4 Vigore e 200 PR
+  // abilita' di classe, date dalle Vestigia: costano 4 Vigore e 200 PR
   guerriero: { name: 'Guerriero', kind: 'tratto', pr: 200, cost: 4, desc: 'Equipaggiamento da Guerriero; +2 danni in mischia' },
   mago: { name: 'Mago', kind: 'tratto', pr: 200, cost: 4, desc: 'Equipaggiamento da Mago; +2 cariche massime' },
   sacerdote: { name: 'Sacerdote', kind: 'tratto', pr: 200, cost: 4, desc: 'Equipaggiamento da Sacerdote; le cure +3 PV' },
@@ -121,11 +121,12 @@ export interface ItemDef {
   abilities: string[];
   price: number;       // prezzo in bottega (si rivende a meta')
   shop?: boolean;
-  req?: string;        // classe richiesta: serve il suo Cuore o l'abilita' di classe attiva
+  req?: string;        // classe richiesta: serve la sua Vestigia o l'abilita' di classe attiva
   reliquary?: ReliquaryDef;
   grants?: string[];   // oggetti di classe che si possono indossare finche' questo e' portato (Medaglie)
   limits?: HeartLimits; // limiti all'equipaggiamento finche' e' portato (Medaglie)
   limitDesc?: string;
+  unsellable?: boolean; // non si vende in bottega (le Vestigia)
 }
 
 export const ITEMS: Record<string, ItemDef> = {
@@ -164,7 +165,7 @@ export const ITEMS: Record<string, ItemDef> = {
   usbergo: { name: 'Usbergo del Paladino', slot: 'corpo', def: 3, abilities: ['velo', 'robusto'], price: 240, shop: true, req: 'paladino' },
   stelle: { name: 'Stelle da lancio', slot: 'arma', dmg: [1, 6, 0], ranged: true, abilities: ['mirato', 'tiratore'], price: 180, shop: true, req: 'ombra' },
   fascia: { name: 'Fascia nera', slot: 'testa', abilities: ['rapido', 'veglia'], price: 200, shop: true, req: 'ombra' },
-  // equipaggiamento di classe aggiuntivo (rispetta i limiti del Cuore della classe)
+  // equipaggiamento di classe aggiuntivo (rispetta i limiti della Vestigia della classe)
   lancia: { name: 'Lancia da guardia', slot: 'arma', dmg: [1, 8, 1], abilities: ['mirato', 'robusto'], price: 240, shop: true, req: 'guerriero' },
   mazzaferro: { name: 'Mazza ferrata', slot: 'arma', dmg: [1, 10, 0], abilities: ['spacca', 'pelle'], price: 230, shop: true, req: 'guerriero' },
   maglia: { name: 'Cotta di maglia', slot: 'corpo', def: 3, abilities: ['robusto'], price: 180, shop: true, req: 'guerriero' },
@@ -193,9 +194,10 @@ export const ITEMS: Record<string, ItemDef> = {
   artigli: { name: 'Artigli di ferro', slot: 'arma', edge: true, dmg: [1, 6, 1], abilities: ['critico', 'rapido'], price: 250, shop: true, req: 'ombra' },
   silente: { name: 'Cappuccio silente', slot: 'testa', def: 1, abilities: ['trappole', 'critico'], price: 200, shop: true, req: 'ombra' },
 };
-// le Vestigia: le quattro base si ottengono sconfiggendo i loro boss nell'Atrio; le avanzate per ora in bottega
+// le Vestigia: le quattro base dai boss dell'Atrio, le avanzate dalle Vestigia Antiche del Sacrario.
+// Non si comprano e non si vendono (gli id restano cuore_* per i salvataggi).
 for (const [id, h] of Object.entries(HEARTS)) {
-  ITEMS[`cuore_${id}`] = { name: h.heart, slot: 'vestigia', abilities: [id], price: h.needs ? 600 : 400, shop: false }; // tutti i Cuori si ottengono solo dai boss del tempio
+  ITEMS[`cuore_${id}`] = { name: h.heart, slot: 'vestigia', abilities: [id], price: 0, shop: false, unsellable: true };
 }
 // Medaglie di classe (economiche, per l'inizio del gioco prima delle Vestigia): una parte di cio' che dona la Vestigia,
 // solo come equipaggiamento. Ognuna permette un'arma e un'armatura della sua classe e, finche' e' portata, vieta
@@ -345,7 +347,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     special: { every: 3, kind: 'back', dice: [1, 6, 1], text: 'svanisce e colpisce la seconda fila!' },
   },
   // Sacrario delle Vestigia (secondo piano del tempio): le Vestigia Antiche, una per classe base,
-  // custodiscono i Cuori delle classi avanzate.
+  // custodiscono le Vestigia delle classi avanzate.
   vguerriero2: {
     id: 'vguerriero2', name: 'Vestigia Antica del Guerriero', plural: 'Vestigia Antica del Guerriero', unknownName: 'armatura incrinata',
     hp: [1, 1, 70], def: 3, atk: 6, dmg: [1, 10, 1], attacks: 2, xp: 300, gold: [10, 10, 40], count: [1, 1], level: 6, pr: 20,

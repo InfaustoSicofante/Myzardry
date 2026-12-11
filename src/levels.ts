@@ -64,7 +64,7 @@ const ATRIO = [
   '###################',
 ];
 
-// Piano 1 del tempio: il Sacrario delle Vestigia, sotto l'Atrio. Le Vestigia Antiche lasciano i Cuori avanzati.
+// Piano 1 del tempio: il Sacrario delle Vestigia, sotto l'Atrio. Le Vestigia Antiche lasciano le Vestigia avanzate.
 // Nord: Guerriero (due scontri doppi) · Ovest: Ladro (corridoio diagonale e trappole) · Est: Mago (una leva fa
 // ruotare la sezione che sbarra l'ala) · Sud: Sacerdote (miasma piu' lungo con uno scontro in mezzo).
 const SACRARIO = [

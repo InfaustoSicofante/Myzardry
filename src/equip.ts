@@ -53,6 +53,9 @@ function itemLine(id: string) {
   if (h) bits.push('Vestigia', `limite: ${h.limitDesc.toLowerCase()}${h.needs ? `; richiede ${HEARTS[h.needs[0]].name} e ${HEARTS[h.needs[1]].name} imparati` : ''}`);
   return `${it.name}${bits.length ? ` <span class="dim">(${bits.join(', ')})</span>` : ''}`;
 }
+/** Le Vestigia non si vendono, e nemmeno un reliquiario che ne contiene: sarebbero perse per sempre. */
+export const sellable = (id: string) => !itemDef(id).unsellable && relicContents(id).length === 0;
+const unsellableWhy = (id: string) => (itemDef(id).unsellable ? 'Vestigia: non si vende' : 'contiene Vestigia: non si vende');
 const teaches = (id: string) => itemDef(id).abilities.map(a => ABILITIES[a].name).join(', ') || '—';
 
 // ---- Equipaggiamento -----------------------------------------------------------
@@ -211,7 +214,7 @@ export function openShop(st: PartyState, onClose: () => void) {
         </div>
         <div class="card"><div class="sub2">Zaino (si rivende a metà prezzo)</div>
           ${st.inv.map((id, n) => `<div class="shoprow"><div>${itemLine(id)}<div class="small">insegna: ${teaches(id)}</div></div>
-            <button data-sell="${n}">Vendi ${Math.floor(itemDef(id).price / 2)}</button></div>`).join('') || '<div class="dim">Lo zaino è vuoto. Per vendere un oggetto indossato, prima toglilo nella schermata Equipaggiamento.</div>'}
+            ${sellable(id) ? `<button data-sell="${n}">Vendi ${Math.floor(itemDef(id).price / 2)}</button>` : `<span class="dim small">${unsellableWhy(id)}</span>`}</div>`).join('') || '<div class="dim">Lo zaino è vuoto. Per vendere un oggetto indossato, prima toglilo nella schermata Equipaggiamento.</div>'}
         </div>
       </div></div>`;
     el.querySelectorAll<HTMLElement>('[data-buy]').forEach(b => (b.onclick = () => {
@@ -222,6 +225,7 @@ export function openShop(st: PartyState, onClose: () => void) {
     }));
     el.querySelectorAll<HTMLElement>('[data-sell]').forEach(b => (b.onclick = () => {
       const n = +b.dataset.sell!; const id = st.inv[n];
+      if (!sellable(id)) return;
       st.gold += Math.floor(itemDef(id).price / 2); st.inv.splice(n, 1); sfx('gold');
       msg = `Venduto: ${itemDef(id).name}.`; render();
     }));
