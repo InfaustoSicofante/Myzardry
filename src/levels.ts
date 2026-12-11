@@ -2,7 +2,8 @@
 // # muro, . pavimento, < scale verso l'alto, > scale verso il basso, D porta, T trappola, C scrigno,
 // B boss (quale boss: campo bosses), F scontro fisso (campo fights), P miasma, R braciere votivo (ricarica il Lume),
 // K porta chiusa a chiave (si apre con la Chiave del Sacrario), N personaggio non giocante (campo npcs),
-// \ e / corridoi diagonali.
+// \ e / corridoi diagonali, S scala (sale verso l'unico vicino piu' alto nel campo alt),
+// O colonna, M statua, H altare (oggetti in rilievo: occupano la cella).
 import { FLOOR1 } from './data';
 
 export interface LevelDef {
@@ -21,7 +22,15 @@ export interface LevelDef {
   rotors?: Rotor[];                     // sezioni quadrate che ruotano di 90° azionando una leva 'L'
   tips?: Record<string, string>;        // cella -> consiglio mostrato la prima volta che ci si passa (tutorial)
   npcs?: Record<string, string>;        // cella 'N' -> personaggio non giocante
+  alt?: string[];                       // altezza del pavimento in gradini, una cifra 0-4 per cella (manca = tutto 0)
 }
+
+/** Griglia delle altezze: tutto a 0 tranne le celle elencate ('x,y' -> gradini, 0-4). */
+export function alza(map: string[], cells: Record<string, number>): string[] {
+  return map.map((r, y) => [...r].map((_, x) => String(cells[`${x},${y}`] ?? 0)).join(''));
+}
+const tratto = (x0: number, x1: number, y: number, h: number) =>
+  Object.fromEntries(Array.from({ length: x1 - x0 + 1 }, (_, i) => [`${x0 + i},${y}`, h]));
 
 /** Piano del tutorial (sopra l'Atrio). */
 export const TUTORIAL = -1;
@@ -52,21 +61,21 @@ export function levelMap(def: LevelDef, rot: Record<string, number> = {}): strin
 const ATRIO = [
   '###################',
   '#########B#########',
-  '#########.#########',
+  '#########S#########',
   '#########F#########',
   '#########.#########',
   '#########F#########',
   '#########D#########',
-  '#######<....#######',
-  '#######.....#######',
-  '#B.T.TD..R..D.F..B#',
-  '#######.....#######',
+  '#######<...H#######',
+  '#######.O.O.#######',
+  '#B.T.TD..R..D.F.SB#',
+  '#######.O.O.#######',
   '#######C....K>#####',
   '#########D#########',
   '#########P#########',
   '#########P#########',
   '#########P#########',
-  '#########.#########',
+  '#########S#########',
   '#########B#########',
   '###################',
 ];
@@ -77,16 +86,16 @@ const ATRIO = [
 const SACRARIO = [
   '###################',
   '#########B#########',
-  '#########.#########',
+  '#########S#########',
   '#########F#########',
   '#########.#########',
   '#########F#########',
   '#########D#########',
-  '#######<....#######',
-  '#######.....###.###',
+  '#######<...H#######',
+  '#######.O.O.###.###',
   '####..D..R..DL#.#.#',
-  '###/###.....###.#F#',
-  '##/####C...>#####.#',
+  '###/###.O.O.###.#F#',
+  '##/####C...>#####S#',
   '#.#######D#######B#',
   '#T#######P#########',
   '#.#######P#########',
@@ -101,8 +110,8 @@ const SACRARIO = [
 const NOVIZI = [
   '#############',
   '#<.N.D...T.C#',
-  '##########.##',
-  '#>....R...F.#',
+  '########M#.##',
+  '#>....R.S.F.#',
   '#############',
 ];
 
@@ -110,6 +119,7 @@ export const LEVELS: Record<number, LevelDef> = {
   [TUTORIAL]: {
     name: 'Galleria dei Novizi',
     map: NOVIZI,
+    alt: alza(NOVIZI, tratto(1, 7, 3, 2)), // la galleria sale di mezzo muro prima delle scale
     start: { x: 1, y: 1, dir: 2 },
     up: 'town', down: 0,
     bosses: {},
@@ -131,6 +141,7 @@ export const LEVELS: Record<number, LevelDef> = {
   0: {
     name: 'Atrio delle Vestigia',
     map: ATRIO,
+    alt: alza(ATRIO, { '9,1': 2, '17,9': 1, '9,17': 1 }), // i boss delle ali stanno su un podio
     start: { x: 7, y: 7, dir: 2 },
     arrive: { x: 13, y: 11, dir: 6 },
     up: 'town', down: 1,
@@ -144,6 +155,7 @@ export const LEVELS: Record<number, LevelDef> = {
   1: {
     name: 'Sacrario delle Vestigia',
     map: SACRARIO,
+    alt: alza(SACRARIO, { '9,1': 2, '17,12': 1 }),
     start: { x: 7, y: 7, dir: 2 },
     arrive: { x: 11, y: 11, dir: 6 },
     up: 0, down: 2,
@@ -161,6 +173,7 @@ export const LEVELS: Record<number, LevelDef> = {
   2: {
     name: 'Piano 1',
     map: FLOOR1,
+    alt: alza(FLOOR1, { '14,7': 1 }), // il Custode sta su un podio: ci si sale dalla scala a sud
     start: { x: 1, y: 1, dir: 4 },
     up: 1,
     bosses: { '14,7': 'custode' },

@@ -3,7 +3,7 @@ import { ABILITIES, ADVENTURER, Character, HEARTS, ITEMS, LUME, MEDALS, MONSTERS
 import { LEVELS, TUTORIAL, levelMap } from './levels';
 import { openEquip, openShop } from './equip';
 import { DIRS, DungeonView } from './renderer';
-import { allowsDiagonal, canMove, diagSegments, isDiag, wallSegments } from './grid';
+import { allowsDiagonal, altAt, canMove, diagSegments, isBlocker, isDiag, stairUp, wallSegments } from './grid';
 import { Action, Combat } from './combat';
 import { alive, arts, canAct, canStrike, chance, classDrop, enforceGear, hasVestigia, frontRow, gainPR, has, levelUp, maxCharges, maxHp, rand, roll } from './rules';
 import { ambience, heartbeat, initAudio, sfx, toggleMute } from './audio';
@@ -75,7 +75,7 @@ function setLevel(n: number) {
     const d = MONSTERS[LEVELS[n].bosses[k] ?? 'custode'];
     return { sprite: d.sprite ?? d.id, tint: d.tint ?? 0xbbbbbb };
   };
-  view.setMap(MAP);
+  view.setMap(MAP, LEVELS[s.floor].alt);
 }
 const bossAt = (k: string) => { const id = lvl().bosses[k]; return id && !s.bosses.includes(id) ? id : null; };
 function save(silent = false) {
@@ -183,7 +183,7 @@ function renderHud() {
     : here === 'L' ? 'Una leva arrugginita – premi Invio per azionarla'
     : here === 'R' ? `Un braciere votivo: ricarica il ${ITEMS[LUME].name}`
     : here === '>' ? `Scale verso ${LEVELS[lvl().down!].name} – premi Invio per scendere`
-    : !isDiag(here) && allowsDiagonal(MAP, s.x, s.y) && s.dir % 2 === 0 ? 'Passaggio diagonale: ruota di 45° con Q/E'
+    : !isDiag(here) && allowsDiagonal(MAP, s.x, s.y, lvl().alt) && s.dir % 2 === 0 ? 'Passaggio diagonale: ruota di 45° con Q/E'
     : '';
   drawMap($('minimap') as HTMLCanvasElement, 16, true);
   view.setState(sets.opened, sets.chests, sets.traps, k => !!bossAt(k));
@@ -201,7 +201,8 @@ function drawMap(cv: HTMLCanvasElement, cell: number, local: boolean) {
     if (!sets.explored.has(k) || MAP[y][x] === '#') continue;
     const px = (x - ox) * cell, py = (y - oy) * cell;
     const ch = MAP[y][x];
-    g.fillStyle = '#3a3226';
+    const alt = lvl().alt, hh = altAt(alt, x, y);
+    g.fillStyle = hh ? `rgb(${58 + hh * 14},${50 + hh * 12},${38 + hh * 9})` : '#3a3226';
     if (isDiag(ch)) {
       const m = ch === '\\' ? 1 : -1, c = px + cell / 2, h2 = cell / 2;
       const pts = [[-1, -1], [0, -1], [1, 0], [1, 1], [0, 1], [-1, 0]];
@@ -213,6 +214,30 @@ function drawMap(cv: HTMLCanvasElement, cell: number, local: boolean) {
     if (ch === '<') { g.font = `${cell * 0.8}px Georgia`; g.fillText('↑', px + cell * 0.25, py + cell * 0.8); }
     if (ch === '>') { g.font = `${cell * 0.8}px Georgia`; g.fillText('↓', px + cell * 0.25, py + cell * 0.8); }
     if (ch === 'L') { g.strokeStyle = '#d8b45a'; g.lineWidth = Math.max(1.5, cell / 8); g.beginPath(); g.moveTo(px + cell * 0.35, py + cell * 0.8); g.lineTo(px + cell * 0.65, py + cell * 0.25); g.stroke(); g.beginPath(); g.arc(px + cell * 0.65, py + cell * 0.25, cell * 0.12, 0, 7); g.fill(); }
+    if (ch === 'S') {
+      // gradini perpendicolari alla salita, fitti verso la cima
+      const u = stairUp(MAP, alt, x, y), ax = u === 2 || u === 6;
+      g.strokeStyle = '#d8b45a'; g.lineWidth = Math.max(1, cell / 14); g.beginPath();
+      for (let i = 1; i <= 3; i++) {
+        const f = i / 4;
+        if (ax) { g.moveTo(px + f * cell, py + cell * 0.15); g.lineTo(px + f * cell, py + cell * 0.85); }
+        else { g.moveTo(px + cell * 0.15, py + f * cell); g.lineTo(px + cell * 0.85, py + f * cell); }
+      }
+      g.stroke();
+    }
+    if (isBlocker(ch)) { g.fillStyle = '#9a9080'; g.beginPath(); g.arc(px + cell / 2, py + cell / 2, cell * (ch === 'O' ? 0.3 : 0.22), 0, 7); g.fill(); }
+    if (alt) {
+      // dislivelli: bordo spesso dove due celle vicine hanno altezze diverse e non si passa
+      g.strokeStyle = '#e8d8b0'; g.lineWidth = Math.max(2, cell / 7); g.beginPath();
+      for (const [d, ax, ay, bx, by] of [[0, 0, 0, 1, 0], [2, 1, 0, 1, 1], [4, 0, 1, 1, 1], [6, 0, 0, 0, 1]] as const) {
+        const nx = x + DIRS[d].x, ny = y + DIRS[d].y, nc = MAP[ny]?.[nx] ?? '#';
+        if (nc === '#' || isBlocker(nc) || altAt(alt, nx, ny) === hh && ch !== 'S' && nc !== 'S') continue;
+        if (canMove(MAP, x, y, d, alt)) continue;
+        if (altAt(alt, nx, ny) === hh) continue;
+        g.moveTo(px + ax * cell, py + ay * cell); g.lineTo(px + bx * cell, py + by * cell);
+      }
+      g.stroke();
+    }
     if (ch === 'P') { g.fillStyle = 'rgba(90,255,106,0.25)'; g.fillRect(px, py, cell, cell); }
     if (ch === 'N' && !s.flags?.includes('tutorial')) { g.fillStyle = '#ffcf6a'; g.beginPath(); g.arc(px + cell / 2, py + cell / 2, cell * 0.25, 0, 7); g.fill(); }
     if (ch === 'R') { g.fillStyle = s.springs?.includes(`${s.floor}:${k}`) ? '#5a5048' : '#ffb347'; g.beginPath(); g.arc(px + cell / 2, py + cell / 2, cell * 0.22, 0, 7); g.fill(); }
@@ -247,7 +272,7 @@ function explore() {
   DIRS.forEach((d, i) => {
     let x = s.x, y = s.y;
     for (let n = 0; n < 3; n++) {
-      if (!canMove(MAP, x, y, i)) break;
+      if (!canMove(MAP, x, y, i, lvl().alt)) break;
       x += d.x; y += d.y;
       sets.explored.add(`${x},${y}`);
       if (MAP[y][x] === 'D' && !sets.opened.has(`${x},${y}`)) break;
@@ -261,7 +286,7 @@ async function step(rel: number, turn = 0) {
   if (turn) {
     busy = true;
     // si ruota di 45 gradi solo dove c'e' un corridoio diagonale, altrimenti di 90
-    const stepSize = allowsDiagonal(MAP, s.x, s.y) || s.dir % 2 ? 1 : 2;
+    const stepSize = allowsDiagonal(MAP, s.x, s.y, lvl().alt) || s.dir % 2 ? 1 : 2;
     s.dir = (s.dir + turn * stepSize + 8) % 8;
     sfx('step', 0.4);
     await view.moveTo(s.x, s.y, s.dir, 0.14);
@@ -271,7 +296,7 @@ async function step(rel: number, turn = 0) {
   const d = DIRS[di];
   const nx = s.x + d.x, ny = s.y + d.y;
   const ch = MAP[ny]?.[nx] ?? '#';
-  if (!canMove(MAP, s.x, s.y, di)) { view.bump(); sfx('bump', 0.7); return; }
+  if (!canMove(MAP, s.x, s.y, di, lvl().alt)) { view.bump(); sfx('bump', 0.7); return; }
   const k = `${nx},${ny}`;
   if (ch === 'K' && !sets.opened.has(k)) {
     if (!s.flags?.includes('chiave')) { view.bump(); sfx('bump', 0.7); log('Una porta di bronzo chiusa a chiave: dietro scendono le scale del Sacrario. Forse alla locanda sanno qualcosa.', 'dim'); return; }
@@ -800,7 +825,7 @@ function pullLever() {
   if (!rotors.length) { log('La leva gira a vuoto.', 'dim'); return; }
   rot[key] = ((rot[key] ?? 0) + 1) % 4;
   MAP = levelMap(lvl(), rot);
-  view.setMap(MAP);
+  view.setMap(MAP, LEVELS[s.floor].alt);
   sfx('trap'); setTimeout(() => sfx('boulder'), 250); view.hit();
   log('Abbassate la leva: con un boato di pietra una sezione del dungeon ruota di un quarto di giro.', 'magic');
   explore(); renderHud();
