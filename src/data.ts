@@ -123,7 +123,9 @@ export interface ItemDef {
   shop?: boolean;
   req?: string;        // classe richiesta: serve il suo Cuore o l'abilita' di classe attiva
   reliquary?: ReliquaryDef;
-  grants?: string[];   // oggetti di classe che si possono indossare finche' questo e' portato (ciondoli di classe)
+  grants?: string[];   // oggetti di classe che si possono indossare finche' questo e' portato (Medaglie)
+  limits?: HeartLimits; // limiti all'equipaggiamento finche' e' portato (Medaglie)
+  limitDesc?: string;
 }
 
 export const ITEMS: Record<string, ItemDef> = {
@@ -195,14 +197,17 @@ export const ITEMS: Record<string, ItemDef> = {
 for (const [id, h] of Object.entries(HEARTS)) {
   ITEMS[`cuore_${id}`] = { name: h.heart, slot: 'vestigia', abilities: [id], price: h.needs ? 600 : 400, shop: false }; // tutti i Cuori si ottengono solo dai boss del tempio
 }
-// Medaglie di classe (economiche, per l'inizio del gioco prima delle Vestigia): una parte di cio' che dona la Vestigia, solo come equipaggiamento. Ognuno permette di
-// indossare il pezzo di protezione della sua classe; l'arma di classe resta del Cuore. Nessuna abilita', nessun limite.
-const MEDALS: Record<string, [string, string]> = { // solo le quattro classi base
-  guerriero: ['Medaglia al Valore', 'piastre'], mago: ['Medaglia del Sapere', 'veste'],
-  sacerdote: ['Medaglia Sacra', 'mitra'], ladro: ['Medaglia Annerita', 'ombra'],
+// Medaglie di classe (economiche, per l'inizio del gioco prima delle Vestigia): una parte di cio' che dona la Vestigia,
+// solo come equipaggiamento. Ognuna permette un'arma e un'armatura della sua classe e, finche' e' portata, vieta
+// l'equipaggiamento che la classe non usa. Nessuna abilita'.
+const MEDALS: Record<string, { name: string; grants: [string, string]; limits: HeartLimits; limitDesc: string }> = { // solo le quattro classi base
+  guerriero: { name: 'Medaglia al Valore', grants: ['lancia', 'maglia'], limits: { noRanged: true }, limitDesc: 'Niente armi a distanza' },
+  mago: { name: 'Medaglia del Sapere', grants: ['bastonerune', 'manto'], limits: { maxBodyDef: 1, noHelm: true }, limitDesc: 'Niente armature (corpo oltre Dif 1) né elmi' },
+  sacerdote: { name: 'Medaglia Sacra', grants: ['flagello', 'benedetta'], limits: { noEdge: true }, limitDesc: 'Niente armi da taglio' },
+  ladro: { name: 'Medaglia Annerita', grants: ['coltelli', 'rinforzato'], limits: { maxBodyDef: 2 }, limitDesc: 'Niente armature pesanti (corpo oltre Dif 2)' },
 };
-for (const [cls, [name, item]] of Object.entries(MEDALS)) {
-  ITEMS[`medaglia_${cls}`] = { name, slot: 'acc', abilities: [], grants: [item], price: 50, shop: true };
+for (const [cls, m] of Object.entries(MEDALS)) {
+  ITEMS[`medaglia_${cls}`] = { name: m.name, slot: 'acc', abilities: [], grants: [...m.grants], limits: m.limits, limitDesc: m.limitDesc, price: 50, shop: true };
 }
 Object.assign(ITEMS, {
   rel_legno: { name: 'Reliquiario di legno', slot: 'acc', abilities: [], price: 120, shop: true,

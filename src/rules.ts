@@ -83,8 +83,11 @@ export function equipBlock(c: Character, id: string, hearts = wornHearts(c)): st
     const nd = HEARTS[cls].needs;
     if (nd && !nd.every(n => c.mastered.includes(n))) return `per ${HEARTS[cls].name} bisogna aver imparato ${HEARTS[nd[0]].name} e ${HEARTS[nd[1]].name}`;
   }
-  for (const h of hearts) {
-    const L = HEARTS[h].limits, why = `limite del ${HEARTS[h].name}`;
+  const sources = [
+    ...hearts.map(h => ({ L: HEARTS[h].limits, why: `limite del ${HEARTS[h].name}` })),
+    ...Object.values(c.equip).filter(e => e && itemDef(e).limits).map(e => ({ L: itemDef(e!).limits!, why: `limite della ${itemDef(e!).name}` })),
+  ];
+  for (const { L, why } of sources) {
     if (it.slot === 'corpo' && L.noBody) return why;
     if (it.slot === 'corpo' && L.maxBodyDef !== undefined && (it.def ?? 0) > L.maxBodyDef) return why;
     if (it.slot === 'testa' && L.noHelm && (it.def ?? 0) > 0) return why;

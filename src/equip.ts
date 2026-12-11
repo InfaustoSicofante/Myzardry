@@ -47,6 +47,7 @@ function itemLine(id: string) {
   if (it.atk) bits.push(`Att +${it.atk}`);
   if (it.req) bits.push(`serve ${HEARTS[it.req].name}`);
   if (it.grants) bits.push(`permette di indossare ${it.grants.map(g => itemDef(g).name).join(', ')}`);
+  if (it.limitDesc) bits.push(`limite: ${it.limitDesc.toLowerCase()}`);
   if (it.reliquary) bits.push(`${relicContents(id).length}/${it.reliquary.sockets} Vestigia, pieno: ${it.reliquary.fullDesc}`);
   const h = id.startsWith('cuore_') ? HEARTS[it.abilities[0]] : null;
   if (h) bits.push('Vestigia', `limite: ${h.limitDesc.toLowerCase()}${h.needs ? `; richiede ${HEARTS[h.needs[0]].name} e ${HEARTS[h.needs[1]].name} imparati` : ''}`);
@@ -126,6 +127,7 @@ export function openEquip(st: PartyState, onClose: () => void) {
           <div class="sub2">${c.name} · ${c.race} Avventuriero · Liv ${c.level}</div>
           ${slots}
           ${wornHearts(c).map(h => `<div class="small bad">Limite del ${HEARTS[h].name}: ${HEARTS[h].limitDesc}</div>`).join('')}
+          ${Object.values(c.equip).filter(e => e && itemDef(e).limitDesc).map(e => `<div class="small bad">Limite della ${itemDef(e!).name}: ${itemDef(e!).limitDesc}</div>`).join('')}
           <div class="statline">Attacco ${charAtk(c)} · Difesa ${charDef(c)} · Danno ${dice(w.dmg!)}${w.ranged ? ' (distanza)' : ''}<br>
             PV ${c.hp}/${maxHp(c)} · Cariche ${c.charges}/${maxCharges(c)} · Vigore <b>${vigorUsed(c)}/${vigor(c)}</b></div>
           <div class="sub2" style="margin-top:10px">Zaino del party</div>
