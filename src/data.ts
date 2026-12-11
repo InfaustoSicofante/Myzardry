@@ -211,6 +211,10 @@ const MEDALS: Record<string, { name: string; grants: [string, string]; limits: H
 for (const [cls, m] of Object.entries(MEDALS)) {
   ITEMS[`medaglia_${cls}`] = { name: m.name, slot: 'acc', abilities: [], grants: [...m.grants], limits: m.limits, limitDesc: m.limitDesc, price: 50, shop: true };
 }
+// In bottega, tra gli oggetti di classe, si vendono solo quelli che una Medaglia permette di indossare;
+// gli altri restano legati alle Vestigia e non si comprano.
+const MEDAL_GEAR = new Set(Object.values(MEDALS).flatMap(m => m.grants));
+for (const [id, it] of Object.entries(ITEMS)) if (it.req && !MEDAL_GEAR.has(id)) it.shop = false;
 Object.assign(ITEMS, {
   rel_legno: { name: 'Reliquiario di legno', slot: 'acc', abilities: [], price: 120, shop: true,
     reliquary: { sockets: 1, full: { hp: 4 }, fullDesc: '+4 PV massimi' } },

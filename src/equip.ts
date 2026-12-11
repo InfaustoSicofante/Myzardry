@@ -45,7 +45,7 @@ function itemLine(id: string) {
   if (it.dmg) bits.push(`${dice(it.dmg)}${it.ranged ? ', a distanza' : ''}`);
   if (it.def) bits.push(`Dif +${it.def}`);
   if (it.atk) bits.push(`Att +${it.atk}`);
-  if (it.req) bits.push(`serve ${HEARTS[it.req].name}`);
+  if (it.req) { const med = ITEMS[`medaglia_${it.req}`]; bits.push(`serve ${HEARTS[it.req].name}${med?.grants?.includes(id) ? ` o ${med.name}` : ''}`); }
   if (it.grants) bits.push(`permette di indossare ${it.grants.map(g => itemDef(g).name).join(', ')}`);
   if (it.limitDesc) bits.push(`limite: ${it.limitDesc.toLowerCase()}`);
   if (it.reliquary) bits.push(`${relicContents(id).length}/${it.reliquary.sockets} Vestigia, pieno: ${it.reliquary.fullDesc}`);
@@ -188,10 +188,10 @@ export function openEquip(st: PartyState, onClose: () => void) {
 }
 
 // ---- Bottega -------------------------------------------------------------------
-// ordine in bottega: oggetti comuni, poi quelli di classe raggruppati per classe e posto, infine le Vestigia
+// ordine in bottega: oggetti comuni, poi per ogni classe la sua Medaglia e i pezzi che sblocca
 const CLS_ORDER = Object.keys(HEARTS), SLOT_ORDER = ['arma', 'corpo', 'testa', 'acc'];
 const shopKey = (id: string, it: { req?: string; slot: string }) =>
-  id.startsWith('cuore_') ? 9000 : it.req ? 1000 + CLS_ORDER.indexOf(it.req) * 10 + SLOT_ORDER.indexOf(it.slot) : 0;
+  id.startsWith('cuore_') ? 9000 : id.startsWith('medaglia_') ? 1000 + CLS_ORDER.indexOf(id.slice(9)) * 10 - 1 : it.req ? 1000 + CLS_ORDER.indexOf(it.req) * 10 + SLOT_ORDER.indexOf(it.slot) : 0;
 export function openShop(st: PartyState, onClose: () => void) {
   const el = overlay();
   el.classList.remove('hidden');

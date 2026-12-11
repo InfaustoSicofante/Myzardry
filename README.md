@@ -32,4 +32,6 @@ Ogni push su `main` produce lo zip nella scheda Actions; ogni tag `v*` lo pubbli
 
 Medaglie di classe (`medaglia_<classe>`: al Valore, del Sapere, Sacra, Annerita; solo per le 4 classi base, accessori economici in bottega, 50 oro, pensati per l'inizio quando non si hanno ancora Vestigia): permettono un'arma e un'armatura della loro classe (campo `grants`) e finché sono portate impongono limiti all'equipaggiamento (campo `limits`); non danno abilità.
 
+Bottega: vende gli oggetti comuni (senza `req`), i reliquiari, le quattro Medaglie e gli otto pezzi che le Medaglie sbloccano; gli altri oggetti di classe non si comprano.
+
 Sezioni rotanti: `rotors: [{ lever: "x,y", x, y, size }]` nel LevelDef. Il quadrato size×size con angolo in alto a sinistra (x, y) ruota di 90° in senso orario ogni volta che si preme Invio sulla leva; dentro il quadrato vanno solo `#`, `.`, `\` e `/` (le diagonali si scambiano ruotando). I quarti di giro si salvano per piano (`floors[n].rot`). Esempi: Piano 1 leva in (10,4), Sacrario leva in (13,9).
