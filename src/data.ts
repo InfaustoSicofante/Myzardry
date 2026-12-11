@@ -167,7 +167,7 @@ export const ITEMS: Record<string, ItemDef> = {
 for (const [id, h] of Object.entries(HEARTS)) {
   ITEMS[`cuore_${id}`] = { name: h.heart, slot: 'vestigia', abilities: [id], price: h.needs ? 600 : 400, shop: false }; // tutti i Cuori si ottengono solo dai boss del tempio
 }
-// Ciondoli di classe: una parte di cio' che dona la Vestigia, solo come equipaggiamento. Ognuno permette di
+// Ciondoli di classe (economici, per l'inizio del gioco prima delle Vestigia): una parte di cio' che dona la Vestigia, solo come equipaggiamento. Ognuno permette di
 // indossare il pezzo di protezione della sua classe; l'arma di classe resta del Cuore. Nessuna abilita', nessun limite.
 const PENDANTS: Record<string, string> = {
   guerriero: 'piastre', mago: 'veste', sacerdote: 'mitra', ladro: 'ombra',
@@ -175,7 +175,7 @@ const PENDANTS: Record<string, string> = {
 };
 for (const [cls, item] of Object.entries(PENDANTS)) {
   const elite = !!HEARTS[cls].needs;
-  ITEMS[`ciondolo_${cls}`] = { name: `Ciondolo ${cls === 'ombra' ? "dell'" : 'del '}${HEARTS[cls].name}`, slot: 'acc', abilities: [], grants: [item], price: elite ? 260 : 150, shop: true };
+  ITEMS[`ciondolo_${cls}`] = { name: `Ciondolo ${cls === 'ombra' ? "dell'" : 'del '}${HEARTS[cls].name}`, slot: 'acc', abilities: [], grants: [item], price: elite ? 90 : 50, shop: true };
 }
 Object.assign(ITEMS, {
   rel_legno: { name: 'Reliquiario di legno', slot: 'acc', abilities: [], price: 120, shop: true,
