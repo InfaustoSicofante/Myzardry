@@ -1,6 +1,6 @@
 // Schermate di equipaggiamento/abilita' e bottega.
 import { ABILITIES, Character, HEARTS, ITEMS, ITEM_SLOT_NAMES, SLOTS, SLOT_NAMES, SYNERGIES, Slot, itemDef, itemSlotOf, relicBase, relicContents } from './data';
-import { available, charAtk, equipBlockIn, insertHeart, wornHearts, charDef, enforceGear, maxCharges, maxHp, synergies, toggleTrait, vigor, vigorUsed, weapon } from './rules';
+import { available, hasVestigia, charAtk, equipBlockIn, insertHeart, wornHearts, charDef, enforceGear, maxCharges, maxHp, synergies, toggleTrait, vigor, vigorUsed, weapon } from './rules';
 import { sfx } from './audio';
 
 interface PartyState { party: Character[]; inv: string[]; gold: number }
@@ -117,7 +117,7 @@ export function openEquip(st: PartyState, onClose: () => void) {
         ? `<button class="tog${on ? ' on' : ''}" data-trait="${a}" ${usable ? '' : 'disabled'}>${on ? 'attivo' : 'spento'} · ${d.cost} Vig</button>`
         : `<span class="dim small">abilità · ${d.cost} carica</span>`;
       return `<div class="ab${usable ? '' : ' off'}"><div><b>${d.name}</b> <span class="dim small">${d.desc}</span></div>
-        <div class="abrow">${prog}${ctl}</div>${usable ? '' : '<div class="dim small">Indossa di nuovo l\'oggetto per continuare a impararla.</div>'}</div>`;
+        <div class="abrow">${prog}${ctl}</div>${usable ? '' : d.kind === 'arte' && !hasVestigia(c) ? '<div class="dim small">Serve una Vestigia in un reliquiario indossato per usarla e impararla.</div>' : '<div class="dim small">Indossa di nuovo l\'oggetto per continuare a impararla.</div>'}</div>`;
     }).join('') || '<div class="dim">Nessuna abilità né tratto.</div>';
     const syns = Object.entries(SYNERGIES).map(([id, sy]) => `<div class="syn${syn.includes(id) ? ' on' : ''}"><b>${sy.name}</b>
       <span class="small">${ABILITIES[sy.needs[0]].name} + ${ABILITIES[sy.needs[1]].name}</span><div class="small dim">${sy.desc}</div></div>`).join('');

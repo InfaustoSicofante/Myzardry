@@ -5,7 +5,7 @@ import { openEquip, openShop } from './equip';
 import { DIRS, DungeonView } from './renderer';
 import { allowsDiagonal, canMove, diagSegments, isDiag, wallSegments } from './grid';
 import { Action, Combat } from './combat';
-import { alive, arts, canAct, canStrike, chance, classDrop, frontRow, gainPR, has, levelUp, maxCharges, maxHp, rand, roll } from './rules';
+import { alive, arts, canAct, canStrike, chance, classDrop, hasVestigia, frontRow, gainPR, has, levelUp, maxCharges, maxHp, rand, roll } from './rules';
 import { ambience, heartbeat, initAudio, sfx, toggleMute } from './audio';
 
 const SAVE_KEY = 'morvane-save-v1';
@@ -401,7 +401,7 @@ function renderMenu() {
     buttons.push({ key: '1', label: reach ? `Attacca (${pct}% di colpire)` : 'Attacca (serve la prima fila o un\'arma a distanza)', disabled: !reach, fn: () => groups.length > 1 ? (sub = { kind: 'group' }, renderMenu()) : choose({ kind: 'attack', group: groups[0].i }) });
     buttons.push({ key: '2', label: 'Para (dimezza i danni)', fn: () => choose({ kind: 'parry' }) });
     const spells = arts(c);
-    buttons.push({ key: '3', label: `Abilità (${c.charges} cariche)`, disabled: !spells.length || c.charges <= 0, fn: () => { sub = { kind: 'spells' }; renderMenu(); } });
+    buttons.push({ key: '3', label: hasVestigia(c) ? `Abilità (${c.charges} cariche)` : 'Abilità (serve una Vestigia)', disabled: !spells.length || c.charges <= 0, fn: () => { sub = { kind: 'spells' }; renderMenu(); } });
     if (chooser === nextChooser(-1)) {
       buttons.push({ key: '4', label: 'Fuggi', fn: () => flee() });
       if (combat.lastActions) buttons.push({ key: 'R', label: 'Ripeti round precedente', fn: () => repeat() });

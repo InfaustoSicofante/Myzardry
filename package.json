@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test:bottino": "rolldown tools/test-bottino.ts --file node_modules/.cache/test-bottino.mjs --platform node > /dev/null && node node_modules/.cache/test-bottino.mjs"
+    "test:bottino": "rolldown tools/test-bottino.ts --file node_modules/.cache/test-bottino.mjs --platform node > /dev/null && node node_modules/.cache/test-bottino.mjs",
+    "test:regole": "rolldown tools/test-regole.ts --file node_modules/.cache/test-regole.mjs --platform node > /dev/null && node node_modules/.cache/test-regole.mjs"
   },
   "keywords": [],
   "author": "",

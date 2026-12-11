@@ -20,8 +20,12 @@ export function available(c: Character): string[] {
   const set = new Set(c.mastered);
   for (const it of items(c)) for (const a of it.abilities) set.add(a);
   const ban = banned(c);
-  return [...set].filter(a => !ban.has(a));
+  const vest = hasVestigia(c);
+  return [...set].filter(a => !ban.has(a) && (vest || ABILITIES[a].kind !== 'arte'));
 }
+/** Senza almeno una Vestigia in un reliquiario indossato le abilita' (azioni) non si usano ne' si imparano;
+ *  i tratti e le Medaglie funzionano comunque. */
+export const hasVestigia = (c: Character) => wornHearts(c).length > 0;
 /** Classi delle Vestigia contenute in un oggetto (vuoto se non e' un reliquiario pieno o in parte). */
 export const heartsIn = (id: string | null) => (id ? relicContents(id).map(h => h.replace('cuore_', '')) : []);
 /** Vestigia portate (id di classe), dai reliquiari indossati. */
@@ -43,7 +47,7 @@ export function banned(c: Character) {
   for (const h of wornHearts(c)) for (const a of HEARTS[h].limits.bans ?? []) out.add(a);
   return out;
 }
-/** Arti utilizzabili in combattimento. */
+/** Abilita' (azioni) utilizzabili in combattimento. */
 export const arts = (c: Character) => available(c).filter(a => ABILITIES[a].kind === 'arte');
 /** Punti Vigore per tenere attivi i tratti. */
 export const vigor = (c: Character) => 3 + c.level;
@@ -134,6 +138,7 @@ export function gainPR(c: Character, amount: number): string[] {
   if (has(c, 'saggio')) amount = Math.floor(amount * 1.5);
   for (const it of items(c)) for (const a of it.abilities) {
     if (c.mastered.includes(a)) continue;
+    if (ABILITIES[a].kind === 'arte' && !hasVestigia(c)) continue; // senza Vestigia le abilita' non si imparano
     c.pr[a] = (c.pr[a] ?? 0) + amount;
     if (c.pr[a] >= ABILITIES[a].pr) { c.mastered.push(a); delete c.pr[a]; out.push(`${c.name} ha imparato ${ABILITIES[a].name}!`); }
   }
