@@ -1,6 +1,7 @@
 // Livelli del dungeon. Legenda delle mappe:
 // # muro, . pavimento, < scale verso l'alto, > scale verso il basso, D porta, T trappola, C scrigno,
-// B boss (quale boss: campo bosses), F scontro fisso (campo fights), P miasma, \ e / corridoi diagonali.
+// B boss (quale boss: campo bosses), F scontro fisso (campo fights), P miasma, R braciere votivo (ricarica il Lume),
+// \ e / corridoi diagonali.
 import { FLOOR1 } from './data';
 
 export interface LevelDef {
@@ -52,7 +53,7 @@ const ATRIO = [
   '#########D#########',
   '#######<....#######',
   '#######.....#######',
-  '#B.T.TD.....D.F..B#',
+  '#B.T.TD..R..D.F..B#',
   '#######.....#######',
   '#######C....>######',
   '#########D#########',
@@ -77,7 +78,7 @@ const SACRARIO = [
   '#########D#########',
   '#######<....#######',
   '#######.....###.###',
-  '####..D.....DL#.#.#',
+  '####..D..R..DL#.#.#',
   '###/###.....###.#F#',
   '##/####C...>#####.#',
   '#.#######D#######B#',

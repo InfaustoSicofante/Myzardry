@@ -48,6 +48,7 @@ function itemLine(id: string) {
   if (it.req) { const med = ITEMS[`medaglia_${it.req}`]; bits.push(`serve ${HEARTS[it.req].name}${med?.grants?.includes(id) ? ` o ${med.name}` : ''}`); }
   if (it.grants) bits.push(`permette di indossare ${it.grants.map(g => itemDef(g).name).join(', ')}`);
   if (it.limitDesc) bits.push(`limite: ${it.limitDesc.toLowerCase()}`);
+  if (it.device) bits.push(`${it.device.charges} cariche proprie: ${it.device.spells.map(a => ABILITIES[a].name).join(' e ')}, anche senza Vestigia; si ricarica ai bracieri votivi`);
   if (it.reliquary) bits.push(`${relicContents(id).length}/${it.reliquary.sockets} Vestigia, pieno: ${it.reliquary.fullDesc}`);
   const h = id.startsWith('cuore_') ? HEARTS[it.abilities[0]] : null;
   if (h) bits.push('Vestigia', `limite: ${h.limitDesc.toLowerCase()}${h.needs ? `; richiede ${HEARTS[h.needs[0]].name} e ${HEARTS[h.needs[1]].name} imparati` : ''}`);

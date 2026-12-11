@@ -1,5 +1,5 @@
 // Abissi di Morvane – prototipo v0.1
-import { ABILITIES, ADVENTURER, Character, HEARTS, MONSTERS, itemDef, makeParty, xpForLevel } from './data';
+import { ABILITIES, ADVENTURER, Character, HEARTS, ITEMS, LUME, MONSTERS, itemDef, makeParty, xpForLevel } from './data';
 import { LEVELS, levelMap } from './levels';
 import { openEquip, openShop } from './equip';
 import { DIRS, DungeonView } from './renderer';
@@ -25,10 +25,16 @@ interface Save {
   opened: string[]; chests: string[]; traps: string[]; explored: string[];
   bossDead: boolean; known: string[]; fast: boolean;
   floor: number; floors: Record<string, FloorState>; bosses: string[]; layout?: number;
+  lume?: number;      // cariche rimaste nel Lume votivo
+  springs?: string[]; // bracieri votivi gia' usati ("piano:x,y"), si riaccendono alla locanda
   v: number; // 2 = direzioni a 8 passi, 3 = classe unica Avventuriero
 }
 
 // ---- Stato ---------------------------------------------------------------
+const LUME_MAX = ITEMS[LUME].device!.charges;
+/** Il personaggio porta il Lume votivo? */
+const wearsLume = (c: Character) => c.equip.v1 === LUME || c.equip.v2 === LUME;
+const lumeSpells = (c: Character) => (wearsLume(c) && alive(c) ? ITEMS[LUME].device!.spells : []);
 let s: Save = newGame();
 let mode: 'town' | 'explore' | 'combat' | 'automap' | 'gameover' | 'equip' = 'town';
 let busy = false;
@@ -41,7 +47,7 @@ function newGame(): Save {
   return {
     party, inv: ['rel_legno'], gold: 120, where: 'town', x: LEVELS[0].start.x, y: LEVELS[0].start.y, dir: LEVELS[0].start.dir,
     opened: [], chests: [], traps: [], explored: [], bossDead: false, known: [], fast: false, v: 3,
-    floor: 0, floors: {}, bosses: [], layout: 2,
+    floor: 0, floors: {}, bosses: [], layout: 2, lume: LUME_MAX, springs: [],
   };
 }
 /** Carica nei set lo stato del piano corrente. */
@@ -108,6 +114,9 @@ function load(): boolean {
       c.pr = Object.fromEntries(Object.entries(c.pr).map(([k, v]) => [ren(k), v]));
     }
     s.inv = (s.inv ?? []).map(ren);
+    // dal Lume votivo: i salvataggi senza Lume lo ricevono nello zaino, carico
+    if (!s.inv.includes(LUME) && !s.party.some(wearsLume)) { s.inv.push(LUME); s.lume = LUME_MAX; }
+    s.lume ??= LUME_MAX; s.springs ??= [];
     for (const c of s.party) for (const sl of ['v1', 'v2'] as const) {
       const id = c.equip[sl];
       if (id && id.startsWith('cuore_')) { s.inv.push(id); c.equip[sl] = null; } // le Vestigia ora vanno nei reliquiari
@@ -169,6 +178,7 @@ function renderHud() {
   $('hint').textContent = mode !== 'explore' ? ''
     : here === '<' ? (lvl().up === 'town' ? 'Scale verso Morvane – premi Invio per risalire' : `Scale verso ${LEVELS[lvl().up as number].name} – premi Invio`)
     : here === 'L' ? 'Una leva arrugginita – premi Invio per azionarla'
+    : here === 'R' ? `Un braciere votivo: ricarica il ${ITEMS[LUME].name}`
     : here === '>' ? `Scale verso ${LEVELS[lvl().down!].name} – premi Invio per scendere`
     : !isDiag(here) && allowsDiagonal(MAP, s.x, s.y) && s.dir % 2 === 0 ? 'Passaggio diagonale: ruota di 45° con Q/E'
     : '';
@@ -201,6 +211,7 @@ function drawMap(cv: HTMLCanvasElement, cell: number, local: boolean) {
     if (ch === '>') { g.font = `${cell * 0.8}px Georgia`; g.fillText('↓', px + cell * 0.25, py + cell * 0.8); }
     if (ch === 'L') { g.strokeStyle = '#d8b45a'; g.lineWidth = Math.max(1.5, cell / 8); g.beginPath(); g.moveTo(px + cell * 0.35, py + cell * 0.8); g.lineTo(px + cell * 0.65, py + cell * 0.25); g.stroke(); g.beginPath(); g.arc(px + cell * 0.65, py + cell * 0.25, cell * 0.12, 0, 7); g.fill(); }
     if (ch === 'P') { g.fillStyle = 'rgba(90,255,106,0.25)'; g.fillRect(px, py, cell, cell); }
+    if (ch === 'R') { g.fillStyle = s.springs?.includes(`${s.floor}:${k}`) ? '#5a5048' : '#ffb347'; g.beginPath(); g.arc(px + cell / 2, py + cell / 2, cell * 0.22, 0, 7); g.fill(); }
     if (ch === 'C' && !sets.chests.has(k)) { g.fillStyle = '#c99a3a'; g.fillRect(px + cell * 0.3, py + cell * 0.35, cell * 0.4, cell * 0.3); }
     if (ch === 'T' && sets.traps.has(k)) { g.fillStyle = '#c0392b'; g.fillRect(px + cell * 0.3, py + cell * 0.3, cell * 0.4, cell * 0.4); }
     if (ch === 'B' && bossAt(k)) { g.fillStyle = '#7dff6a'; g.beginPath(); g.arc(px + cell / 2, py + cell / 2, cell * 0.25, 0, 7); g.fill(); }
@@ -321,6 +332,12 @@ async function cellEvent(ch: string, k: string) {
     startCombat(lvl().fights[k] ?? ['guscio']);
     return;
   }
+  if (ch === 'R') {
+    const key = `${s.floor}:${k}`;
+    if (s.springs!.includes(key)) log('Il braciere votivo è spento. Si riaccende quando riposate alla locanda.', 'dim');
+    else if ((s.lume ?? 0) >= LUME_MAX) log(`Un braciere votivo arde qui. Il ${ITEMS[LUME].name} è già carico: lo lasciate acceso.`, 'dim');
+    else { s.springs!.push(key); s.lume = LUME_MAX; sfx('heal', 0.7); log(`Accostate il ${ITEMS[LUME].name} al braciere votivo: torna a ${LUME_MAX} cariche. Il braciere si spegne.`, 'magic'); }
+  }
   if (ch === 'P') {
     const victims = s.party.filter(c => alive(c) && c.hp > 1);
     for (const v of victims) v.hp = Math.max(1, v.hp - (1 + rand(2)));
@@ -339,7 +356,7 @@ async function cellEvent(ch: string, k: string) {
 let combat: Combat | null = null;
 let actions: (Action | null)[] = [];
 let chooser = -1;
-let sub: { kind: 'main' } | { kind: 'group' } | { kind: 'spells' } | { kind: 'target'; spell: string } = { kind: 'main' };
+let sub: { kind: 'main' } | { kind: 'group' } | { kind: 'spells' } | { kind: 'target'; spell: string; device?: boolean } = { kind: 'main' };
 
 const monsterView = () => combat!.groups.map(g => ({ id: g.def.id, alive: combat!.aliveIn(g), boss: g.def.ability === 'boss', sprite: g.def.sprite, tint: g.def.tint }));
 function startCombat(ids: string[]) {
@@ -350,6 +367,7 @@ function startCombat(ids: string[]) {
     update: () => { renderParty(); renderEnemies(); view.showMonsters(monsterView()); },
     flashMonster: i => view.flashMonster(combat!.liveGroups().findIndex(e => e.i === i)),
     partyHit: () => view.hit(),
+    device: { name: ITEMS[LUME].name, max: LUME_MAX, left: () => s.lume ?? 0, use: () => { s.lume = Math.max(0, (s.lume ?? 0) - 1); } },
   });
   const names = combat.liveGroups().map(e => combat!.groupName(e.g)).join(' e ');
   sfx('encounter');
@@ -401,7 +419,9 @@ function renderMenu() {
     buttons.push({ key: '1', label: reach ? `Attacca (${pct}% di colpire)` : 'Attacca (serve la prima fila o un\'arma a distanza)', disabled: !reach, fn: () => groups.length > 1 ? (sub = { kind: 'group' }, renderMenu()) : choose({ kind: 'attack', group: groups[0].i }) });
     buttons.push({ key: '2', label: 'Para (dimezza i danni)', fn: () => choose({ kind: 'parry' }) });
     const spells = arts(c);
-    buttons.push({ key: '3', label: hasVestigia(c) ? `Abilità (${c.charges} cariche)` : 'Abilità (serve una Vestigia)', disabled: !spells.length || c.charges <= 0, fn: () => { sub = { kind: 'spells' }; renderMenu(); } });
+    const lume = lumeSpells(c).length > 0, lumeTxt = `${ITEMS[LUME].name} ${s.lume ?? 0}/${LUME_MAX}`;
+    const abLabel = hasVestigia(c) ? `Abilità (${c.charges} cariche${lume ? `; ${lumeTxt}` : ''})` : lume ? `Abilità (${lumeTxt}; il resto serve una Vestigia)` : 'Abilità (serve una Vestigia)';
+    buttons.push({ key: '3', label: abLabel, disabled: !(spells.length && c.charges > 0) && !(lume && (s.lume ?? 0) > 0), fn: () => { sub = { kind: 'spells' }; renderMenu(); } });
     if (chooser === nextChooser(-1)) {
       buttons.push({ key: '4', label: 'Fuggi', fn: () => flee() });
       if (combat.lastActions) buttons.push({ key: 'R', label: 'Ripeti round precedente', fn: () => repeat() });
@@ -417,12 +437,17 @@ function renderMenu() {
       const off = melee && !canStrike(s.party, chooser);
       buttons.push({ key: String(n + 1), label: `${sp.name} – ${off ? 'serve la prima fila o un\'arma a distanza' : sp.desc}`, disabled: off || c.charges < (sp.cost ?? 1), fn: () => pickSpell(id) });
     });
+    const base = buttons.length;
+    lumeSpells(c).forEach((id, n) => {
+      const sp = ABILITIES[id];
+      buttons.push({ key: String(base + n + 1), label: `${sp.name} con il ${ITEMS[LUME].name} (${s.lume ?? 0}/${LUME_MAX}) – ${sp.desc}`, disabled: (s.lume ?? 0) < 1, fn: () => pickSpell(id, true) });
+    });
   } else if (sub.kind === 'target') {
     const sp = ABILITIES[sub.spell];
-    const spell = sub.spell;
+    const spell = sub.spell, device = sub.device;
     title = `${sp.name}: bersaglio`;
-    if (sp.target === 'ally') s.party.forEach((a, n) => buttons.push({ key: String(n + 1), label: `${a.name} (${a.hp}/${maxHp(a)})`, disabled: !alive(a), fn: () => choose({ kind: 'spell', spell, target: n }) }));
-    else groups.forEach((e, n) => buttons.push({ key: String(n + 1), label: combat!.groupName(e.g), fn: () => choose({ kind: 'spell', spell, target: e.i }) }));
+    if (sp.target === 'ally') s.party.forEach((a, n) => buttons.push({ key: String(n + 1), label: `${a.name} (${a.hp}/${maxHp(a)})`, disabled: !alive(a), fn: () => choose({ kind: 'spell', spell, target: n, device }) }));
+    else groups.forEach((e, n) => buttons.push({ key: String(n + 1), label: combat!.groupName(e.g), fn: () => choose({ kind: 'spell', spell, target: e.i, device }) }));
   }
   const m = $('menu');
   m.innerHTML = `<h3>${title}</h3>`;
@@ -436,12 +461,12 @@ function renderMenu() {
   m.insertAdjacentHTML('beforeend', `<div class="small">Esc: indietro · V: velocità ${s.fast ? 'veloce' : 'normale'}</div>`);
 }
 
-function pickSpell(id: string) {
+function pickSpell(id: string, device = false) {
   const sp = ABILITIES[id];
   const groups = combat!.liveGroups();
-  if (sp.target === 'party') return choose({ kind: 'spell', spell: id, target: 0 });
-  if ((sp.target === 'enemy' || sp.target === 'group') && groups.length === 1) return choose({ kind: 'spell', spell: id, target: groups[0].i });
-  sub = { kind: 'target', spell: id }; renderMenu();
+  if (sp.target === 'party') return choose({ kind: 'spell', spell: id, target: 0, device });
+  if ((sp.target === 'enemy' || sp.target === 'group') && groups.length === 1) return choose({ kind: 'spell', spell: id, target: groups[0].i, device });
+  sub = { kind: 'target', spell: id, device }; renderMenu();
 }
 
 function choose(a: Action) {
@@ -462,7 +487,7 @@ function repeat() {
   s.party.forEach((c, i) => {
     let a = last[i];
     if (!canAct(c)) { actions[i] = null; return; }
-    if (!a || (a.kind === 'spell' && (c.charges <= 0 || !arts(c).includes(a.spell))) || (a.kind === 'attack' && !canStrike(s.party, i))) a = { kind: 'parry' };
+    if (!a || (a.kind === 'spell' && (a.device ? (s.lume ?? 0) <= 0 || !lumeSpells(c).includes(a.spell) : c.charges <= 0 || !arts(c).includes(a.spell))) || (a.kind === 'attack' && !canStrike(s.party, i))) a = { kind: 'parry' };
     actions[i] = a;
   });
   chooser = -1;
@@ -580,6 +605,7 @@ function townAction(k: string) {
   if (k === '1') {
     const lines: string[] = [];
     for (const c of s.party) if (alive(c)) { lines.push(...levelUp(c)); c.hp = maxHp(c); c.charges = maxCharges(c); }
+    if (s.springs?.length) { s.springs = []; lines.push('I bracieri votivi del dungeon si sono riaccesi.'); }
     sfx('coin');
     if (lines.length) sfx('levelup', 1, 0.3);
     townMsg = 'Il party riposa alla Lanterna Spenta. PV e cariche ripristinati.' + (lines.length ? '\n' + lines.join('\n') : '');

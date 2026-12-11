@@ -1,5 +1,6 @@
 // Controlli delle regole: abilita' solo con una Vestigia. npm run test:regole
-import { makeParty } from '../src/data';
+import { ITEMS, LUME, makeParty } from '../src/data';
+import { LEVELS } from '../src/levels';
 import { arts, gainPR, has, hasVestigia } from '../src/rules';
 
 const ok = (cond: boolean, msg: string) => { if (!cond) throw new Error(msg); };
@@ -19,4 +20,8 @@ ok(odo.pr.cura === 10, 'con una Vestigia le abilità guadagnano PR');
 // un reliquiario vuoto non basta
 brann.equip.v2 = 'rel_legno';
 ok(!hasVestigia(brann) && arts(brann).length === 0, 'un reliquiario vuoto non basta');
+// Lume votivo: lo porta Odo all'inizio, lancia Cura e Scintilla, un braciere in ogni piano del tempio e nel Piano 1
+ok(makeParty()[3].equip.v1 === LUME, 'Odo parte con il Lume votivo');
+ok(JSON.stringify(ITEMS[LUME].device?.spells) === '["cura","scintilla"]', 'il Lume lancia Cura e Scintilla');
+for (const f of [0, 1, 2]) ok(LEVELS[f].map.some(r => r.includes('R')), `manca il braciere votivo in ${LEVELS[f].name}`);
 console.log('regole ok');

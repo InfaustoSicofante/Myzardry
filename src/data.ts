@@ -127,6 +127,7 @@ export interface ItemDef {
   limits?: HeartLimits; // limiti all'equipaggiamento finche' e' portato (Medaglie)
   limitDesc?: string;
   unsellable?: boolean; // non si vende in bottega (le Vestigia)
+  device?: { charges: number; spells: string[] }; // oggetto a cariche proprie: lancia queste abilita' anche senza Vestigia
 }
 
 export const ITEMS: Record<string, ItemDef> = {
@@ -220,6 +221,11 @@ for (const [id, it] of Object.entries(ITEMS)) if (it.req && !MEDAL_GEAR.has(id))
 // gli oggetti delle classi d'elite cadono solo dal piano eliteFromFloor in giu' (1 = Sacrario).
 export const CLASS_DROP = { base: 5, perLevel: 2, eliteFromFloor: 1 };
 export const DROPPABLE = Object.keys(ITEMS).filter(id => ITEMS[id].req && !ITEMS[id].shop);
+// Lume votivo (NOME E NUMERI PROVVISORI): oggetto unico del party, portato come accessorio. Ha cariche sue
+// (non quelle del personaggio) e lancia Cura e Scintilla anche senza Vestigia; si ricarica ai bracieri votivi
+// ('R' nelle mappe), ognuno una volta sola finche' il party non riposa alla locanda.
+export const LUME = 'lume';
+ITEMS[LUME] = { name: 'Lume votivo', slot: 'acc', abilities: [], price: 0, unsellable: true, device: { charges: 4, spells: ['cura', 'scintilla'] } };
 Object.assign(ITEMS, {
   rel_legno: { name: 'Reliquiario di legno', slot: 'acc', abilities: [], price: 120, shop: true,
     reliquary: { sockets: 1, full: { hp: 4 }, fullDesc: '+4 PV massimi' } },
@@ -276,7 +282,7 @@ export function makeParty(): Character[] {
     c('Brann', 'Ferrigno', 13, [16, 10, 16, 7, 9, 9], { arma: 'ascia', corpo: 'cuoio' }, ['robusto']),
     c('Ilsa', 'Umana', 11, [15, 12, 13, 10, 10, 11], { arma: 'spada', corpo: 'cuoio' }, ['robusto']),
     c('Corvo', 'Lucigno', 8, [10, 17, 10, 11, 9, 16], { arma: 'pugnale', corpo: 'giaco', v1: 'lanterna' }, ['critico']),
-    c('Odo', 'Cineride', 9, [12, 9, 12, 10, 16, 8], { arma: 'mazza', corpo: 'tunica' }, ['devozione']),
+    c('Odo', 'Cineride', 9, [12, 9, 12, 10, 16, 8], { arma: 'mazza', corpo: 'tunica', v1: LUME }, ['devozione']),
     c('Maelis', 'Silvana', 6, [8, 13, 8, 17, 11, 10], { arma: 'bastone', corpo: 'mantello' }, ['risparmio']),
     c('Tessa', 'Silvana', 6, [8, 14, 9, 16, 10, 12], { arma: 'fionda', corpo: 'mantello', v1: 'ciondolo' }, ['tiratore']),
   ];
@@ -385,7 +391,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
 
 export const RANDOM_TABLE = ['guscio', 'guscio', 'minatore', 'falena', 'falena', 'mastino'];
 
-// Legenda: # muro, . pavimento, < scale per la citta, D porta, T trappola, C scrigno, B guardiano, L leva,
+// Legenda: # muro, . pavimento, < scale per la citta, D porta, T trappola, C scrigno, B guardiano, L leva, R braciere votivo,
 // \\ e / corridoi diagonali (vedi grid.ts)
 export const FLOOR1 = [
   '################',
@@ -395,7 +401,7 @@ export const FLOOR1 = [
   '#.###.....L###.#',
   '#...#.####.....#',
   '###.#.#.##.#####',
-  '#...#......#..B#',
+  '#...#..R...#..B#',
   '#.#.######.#D#.#',
   '#.#....#..T#.#.#',
   '#.#####\\####.#.#',

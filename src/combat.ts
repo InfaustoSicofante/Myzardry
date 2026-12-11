@@ -8,7 +8,7 @@ export interface Group { def: MonsterDef; mons: MonsterInst[] }
 export type Action =
   | { kind: 'attack'; group: number }
   | { kind: 'parry' }
-  | { kind: 'spell'; spell: string; target: number };
+  | { kind: 'spell'; spell: string; target: number; device?: boolean }; // device: lanciata con il Lume votivo
 
 export interface CombatHooks {
   log(text: string, cls?: string): void;
@@ -16,6 +16,7 @@ export interface CombatHooks {
   flashMonster(group: number): void;
   partyHit(): void;
   wait(ms: number): Promise<void>;
+  device: { left(): number; use(): void; name: string; max: number }; // cariche del Lume votivo
 }
 
 export class Combat {
@@ -149,10 +150,16 @@ export class Combat {
     }
     // arti
     const sp = ABILITIES[a.spell];
-    if (c.charges < (sp.cost ?? 1)) { this.h.log(`${c.name} non ha più cariche.`, 'dim'); return; }
-    if (has(c, 'risparmio') && chance(25)) this.h.log(`${c.name} usa ${sp.name} senza consumare cariche.`, 'magic');
-    else c.charges -= sp.cost ?? 1;
-    this.h.log(`${c.name} usa ${sp.name}!`, 'magic');
+    if (a.device) {
+      if (this.h.device.left() < 1) { this.h.log(`${this.h.device.name} è spento.`, 'dim'); return; }
+      this.h.device.use();
+      this.h.log(`${c.name} usa ${sp.name} con il ${this.h.device.name} (${this.h.device.left()}/${this.h.device.max})!`, 'magic');
+    } else {
+      if (c.charges < (sp.cost ?? 1)) { this.h.log(`${c.name} non ha più cariche.`, 'dim'); return; }
+      if (has(c, 'risparmio') && chance(25)) this.h.log(`${c.name} usa ${sp.name} senza consumare cariche.`, 'magic');
+      else c.charges -= sp.cost ?? 1;
+      this.h.log(`${c.name} usa ${sp.name}!`, 'magic');
+    }
     if (a.spell === 'doppio' || a.spell === 'mirato' || a.spell === 'spacca') {
       if (!canStrike(this.party, i)) { this.h.log(`${c.name} non raggiunge i nemici.`, 'dim'); return; }
       const gi = this.retarget(a.target); if (gi < 0) return;
