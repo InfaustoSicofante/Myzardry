@@ -60,7 +60,7 @@ export const HEART_PR = 200;
 export type AbilityKind = 'arte' | 'tratto';
 export interface AbilityDef {
   name: string;
-  kind: AbilityKind;      // arte = azione in combattimento (costa cariche), tratto = effetto passivo
+  kind: AbilityKind;      // 'arte' = abilita' (azione in combattimento, costa cariche), 'tratto' = effetto passivo
   pr: number;             // Punti Risonanza per impararla per sempre
   cost?: number;          // arti: cariche; tratti: punti Vigore per tenerlo attivo
   target?: 'enemy' | 'group' | 'ally' | 'party';

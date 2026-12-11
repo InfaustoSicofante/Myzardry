@@ -115,14 +115,14 @@ export function openEquip(st: PartyState, onClose: () => void) {
       const on = d.kind === 'tratto' && c.traits.includes(a) && usable;
       const ctl = d.kind === 'tratto'
         ? `<button class="tog${on ? ' on' : ''}" data-trait="${a}" ${usable ? '' : 'disabled'}>${on ? 'attivo' : 'spento'} · ${d.cost} Vig</button>`
-        : `<span class="dim small">arte · ${d.cost} carica</span>`;
+        : `<span class="dim small">abilità · ${d.cost} carica</span>`;
       return `<div class="ab${usable ? '' : ' off'}"><div><b>${d.name}</b> <span class="dim small">${d.desc}</span></div>
         <div class="abrow">${prog}${ctl}</div>${usable ? '' : '<div class="dim small">Indossa di nuovo l\'oggetto per continuare a impararla.</div>'}</div>`;
-    }).join('') || '<div class="dim">Nessuna abilità.</div>';
+    }).join('') || '<div class="dim">Nessuna abilità né tratto.</div>';
     const syns = Object.entries(SYNERGIES).map(([id, sy]) => `<div class="syn${syn.includes(id) ? ' on' : ''}"><b>${sy.name}</b>
       <span class="small">${ABILITIES[sy.needs[0]].name} + ${ABILITIES[sy.needs[1]].name}</span><div class="small dim">${sy.desc}</div></div>`).join('');
     el.innerHTML = `<div class="equipbox">
-      <div class="ehead"><h2>Equipaggiamento e abilità</h2><span class="gold">Oro: ${st.gold}</span><button id="eq-close"><kbd>Esc</kbd>Chiudi</button></div>
+      <div class="ehead"><h2>Equipaggiamento, abilità e tratti</h2><span class="gold">Oro: ${st.gold}</span><button id="eq-close"><kbd>Esc</kbd>Chiudi</button></div>
       <div class="tabs">${tabs}</div>
       ${notes.length ? `<div class="msg">${notes.join('<br>')}</div>` : ''}
       <div class="ecols">
@@ -136,8 +136,8 @@ export function openEquip(st: PartyState, onClose: () => void) {
           <div class="sub2" style="margin-top:10px">Zaino del party</div>
           <div class="small">${st.inv.map(x => `${itemDef(x).name} <span class="dim">(${teaches(x)})</span>`).join('<br>') || '<span class="dim">vuoto</span>'}</div>
         </div>
-        <div class="card"><div class="sub2">Abilità</div>${abil}
-          <div class="dim small" style="margin-top:6px">Gli oggetti insegnano abilità. Dopo ogni vittoria guadagnano Punti Risonanza (PR);
+        <div class="card"><div class="sub2">Abilità e tratti</div>${abil}
+          <div class="dim small" style="margin-top:6px">Gli oggetti insegnano abilità (azioni in combattimento, costano cariche) e tratti (effetti passivi). Dopo ogni vittoria guadagnano Punti Risonanza (PR);
           a pieno valore l'abilità è imparata per sempre e resta anche togliendo l'oggetto. I tratti vanno accesi e costano Vigore (3 + livello).</div></div>
         <div class="card"><div class="sub2">Reliquiari e Vestigia</div>${relics()}
           <div class="sub2" style="margin-top:10px">Sinergie</div>${syns}</div>

@@ -401,7 +401,7 @@ function renderMenu() {
     buttons.push({ key: '1', label: reach ? `Attacca (${pct}% di colpire)` : 'Attacca (serve la prima fila o un\'arma a distanza)', disabled: !reach, fn: () => groups.length > 1 ? (sub = { kind: 'group' }, renderMenu()) : choose({ kind: 'attack', group: groups[0].i }) });
     buttons.push({ key: '2', label: 'Para (dimezza i danni)', fn: () => choose({ kind: 'parry' }) });
     const spells = arts(c);
-    buttons.push({ key: '3', label: `Arti (${c.charges} cariche)`, disabled: !spells.length || c.charges <= 0, fn: () => { sub = { kind: 'spells' }; renderMenu(); } });
+    buttons.push({ key: '3', label: `Abilità (${c.charges} cariche)`, disabled: !spells.length || c.charges <= 0, fn: () => { sub = { kind: 'spells' }; renderMenu(); } });
     if (chooser === nextChooser(-1)) {
       buttons.push({ key: '4', label: 'Fuggi', fn: () => flee() });
       if (combat.lastActions) buttons.push({ key: 'R', label: 'Ripeti round precedente', fn: () => repeat() });
@@ -410,7 +410,7 @@ function renderMenu() {
     title = `${c.name} attacca…`;
     groups.forEach((e, n) => buttons.push({ key: String(n + 1), label: `${combat!.groupName(e.g)} (${combat!.hitPctVs(c, e.i)}%)`, fn: () => choose({ kind: 'attack', group: e.i }) }));
   } else if (sub.kind === 'spells') {
-    title = `${c.name} – arti`;
+    title = `${c.name} – abilità`;
     arts(c).forEach((id, n) => {
       const sp = ABILITIES[id];
       const melee = id === 'doppio' || id === 'mirato' || id === 'spacca';
