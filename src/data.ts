@@ -215,6 +215,11 @@ for (const [cls, m] of Object.entries(MEDALS)) {
 // gli altri restano legati alle Vestigia e non si comprano.
 const MEDAL_GEAR = new Set(Object.values(MEDALS).flatMap(m => m.grants));
 for (const [id, it] of Object.entries(ITEMS)) if (it.req && !MEDAL_GEAR.has(id)) it.shop = false;
+// Gli oggetti di classe che non si comprano si trovano come bottino dei nemici (non dei boss).
+// VALORI PROVVISORI: probabilita' per vittoria = base + perLevel x livello del mostro piu' forte;
+// gli oggetti delle classi d'elite cadono solo dal piano eliteFromFloor in giu' (1 = Sacrario).
+export const CLASS_DROP = { base: 5, perLevel: 2, eliteFromFloor: 1 };
+export const DROPPABLE = Object.keys(ITEMS).filter(id => ITEMS[id].req && !ITEMS[id].shop);
 Object.assign(ITEMS, {
   rel_legno: { name: 'Reliquiario di legno', slot: 'acc', abilities: [], price: 120, shop: true,
     reliquary: { sockets: 1, full: { hp: 4 }, fullDesc: '+4 PV massimi' } },

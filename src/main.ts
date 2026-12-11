@@ -5,7 +5,7 @@ import { openEquip, openShop } from './equip';
 import { DIRS, DungeonView } from './renderer';
 import { allowsDiagonal, canMove, diagSegments, isDiag, wallSegments } from './grid';
 import { Action, Combat } from './combat';
-import { alive, arts, canAct, canStrike, chance, frontRow, gainPR, has, levelUp, maxCharges, maxHp, rand, roll } from './rules';
+import { alive, arts, canAct, canStrike, chance, classDrop, frontRow, gainPR, has, levelUp, maxCharges, maxHp, rand, roll } from './rules';
 import { ambience, heartbeat, initAudio, sfx, toggleMute } from './audio';
 
 const SAVE_KEY = 'morvane-save-v1';
@@ -500,6 +500,12 @@ function afterRound(res: 'win' | 'lose' | 'continue') {
   const learned = living.flatMap(c => gainPR(c, pr));
   if (learned.length) { sfx('levelup', 0.8, 1.2); learned.forEach(l => log(l, 'magic')); }
   if (living.some(c => c.xp >= xpForLevel(c.level + 1))) log('Qualcuno è pronto a salire di livello: riposate alla locanda.', 'gold');
+  // bottino di classe (non dagli scontri con i boss)
+  if (!combat!.groups.some(g => g.def.ability === 'boss')) {
+    const owned = new Set([...s.inv, ...s.party.flatMap(c => Object.values(c.equip).filter((x): x is string => !!x))]);
+    const drop = classDrop(Math.max(...combat!.groups.map(g => g.def.level)), s.floor, owned);
+    if (drop) { s.inv.push(drop); sfx('chest', 0.7, 0.3); log(`Tra i resti trovate: ${itemDef(drop).name} (oggetto di classe). È nello zaino.`, 'gold'); }
+  }
   for (const g of combat!.groups) {
     if (g.def.ability !== 'boss') continue;
     if (!s.bosses.includes(g.def.id)) s.bosses.push(g.def.id);

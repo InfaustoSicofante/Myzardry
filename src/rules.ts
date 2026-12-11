@@ -1,5 +1,5 @@
 // Regole: dadi, tiri per colpire, livelli, equipaggiamento e abilita'.
-import { ABILITIES, ADVENTURER, Character, Dice, HEARTS, ItemDef, RelicBonus, SLOTS, SYNERGIES, Slot, itemDef, itemSlotOf, relicContents, statBonus, xpForLevel } from './data';
+import { ABILITIES, ADVENTURER, CLASS_DROP, Character, DROPPABLE, ITEMS, Dice, HEARTS, ItemDef, RelicBonus, SLOTS, SYNERGIES, Slot, itemDef, itemSlotOf, relicContents, statBonus, xpForLevel } from './data';
 
 export const rand = (n: number) => Math.floor(Math.random() * n);
 export const roll = ([n, d, b]: Dice) => {
@@ -198,4 +198,13 @@ export function insertHeart(relic: string, heart: string): { id?: string; error?
   if (inside.length >= d.reliquary.sockets) return { error: 'Il reliquiario è pieno.' };
   if (inside.includes(heart)) return { error: 'Quella Vestigia è già dentro.' };
   return { id: `${relic.split('|')[0]}|${[...inside, heart].join(',')}` };
+}
+
+/** Bottino di classe a fine scontro: un oggetto di classe o null. Si preferiscono gli oggetti che il party non ha. */
+export function classDrop(maxLevel: number, floor: number, owned: Set<string>, rnd: () => number = Math.random): string | null {
+  if (rnd() * 100 >= CLASS_DROP.base + CLASS_DROP.perLevel * maxLevel) return null;
+  const pool = DROPPABLE.filter(id => floor >= CLASS_DROP.eliteFromFloor || !HEARTS[ITEMS[id].req!].needs);
+  const fresh = pool.filter(id => !owned.has(id));
+  const from = fresh.length ? fresh : pool;
+  return from.length ? from[Math.floor(rnd() * from.length)] : null;
 }
