@@ -167,13 +167,14 @@ export const ITEMS: Record<string, ItemDef> = {
 for (const [id, h] of Object.entries(HEARTS)) {
   ITEMS[`cuore_${id}`] = { name: h.heart, slot: 'vestigia', abilities: [id], price: h.needs ? 600 : 400, shop: false }; // tutti i Cuori si ottengono solo dai boss del tempio
 }
-// Ciondoli di classe (economici, per l'inizio del gioco prima delle Vestigia): una parte di cio' che dona la Vestigia, solo come equipaggiamento. Ognuno permette di
+// Medaglie di classe (economiche, per l'inizio del gioco prima delle Vestigia): una parte di cio' che dona la Vestigia, solo come equipaggiamento. Ognuno permette di
 // indossare il pezzo di protezione della sua classe; l'arma di classe resta del Cuore. Nessuna abilita', nessun limite.
-const PENDANTS: Record<string, string> = {
-  guerriero: 'piastre', mago: 'veste', sacerdote: 'mitra', ladro: 'ombra', // solo le quattro classi base
+const MEDALS: Record<string, [string, string]> = { // solo le quattro classi base
+  guerriero: ['Medaglia al Valore', 'piastre'], mago: ['Medaglia del Sapere', 'veste'],
+  sacerdote: ['Medaglia Sacra', 'mitra'], ladro: ['Medaglia Annerita', 'ombra'],
 };
-for (const [cls, item] of Object.entries(PENDANTS)) {
-  ITEMS[`ciondolo_${cls}`] = { name: `Ciondolo del ${HEARTS[cls].name}`, slot: 'acc', abilities: [], grants: [item], price: 50, shop: true };
+for (const [cls, [name, item]] of Object.entries(MEDALS)) {
+  ITEMS[`medaglia_${cls}`] = { name, slot: 'acc', abilities: [], grants: [item], price: 50, shop: true };
 }
 Object.assign(ITEMS, {
   rel_legno: { name: 'Reliquiario di legno', slot: 'acc', abilities: [], price: 120, shop: true,

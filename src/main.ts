@@ -99,7 +99,7 @@ function load(): boolean {
       s.layout = 2;
     }
     // dalla versione con le Vestigia: accessorio e Cuore diventano Vestigia I e II, classi rinominate
-    const ren = (x: string) => ({ alfiere: 'saggio', ninja: 'ombra', signore: 'paladino', cuore_alfiere: 'cuore_saggio', cuore_ninja: 'cuore_ombra', cuore_signore: 'cuore_paladino' } as Record<string, string>)[x] ?? x;
+    const ren = (x: string) => ({ alfiere: 'saggio', ninja: 'ombra', signore: 'paladino', cuore_alfiere: 'cuore_saggio', cuore_ninja: 'cuore_ombra', cuore_signore: 'cuore_paladino', ciondolo_guerriero: 'medaglia_guerriero', ciondolo_mago: 'medaglia_mago', ciondolo_sacerdote: 'medaglia_sacerdote', ciondolo_ladro: 'medaglia_ladro' } as Record<string, string>)[x] ?? x;
     for (const c of s.party) {
       const e = c.equip as unknown as Record<string, string | null>;
       if ('acc' in e || 'cuore' in e) { e.v1 = e.acc ?? null; e.v2 = e.cuore ?? null; delete e.acc; delete e.cuore; }
