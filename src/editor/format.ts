@@ -141,3 +141,159 @@ export function setLevelPositions(src: string, label: string, start: Pos, arrive
   }
   return src;
 }
+
+// ---------- oggetti dei livelli (LevelDef) ----------
+
+/** Salta stringhe e commenti: restituisce l'indice subito dopo, o -1 se in `i` non comincia nessuno dei due. */
+function skipToken(src: string, i: number): number {
+  const c = src[i];
+  if (c === "'" || c === '"' || c === '`') {
+    for (let j = i + 1; j < src.length; j++) {
+      if (src[j] === '\\') { j++; continue; }
+      if (src[j] === c) return j + 1;
+    }
+    return src.length;
+  }
+  if (src.startsWith('//', i)) { const e = src.indexOf('\n', i); return e < 0 ? src.length : e; }
+  if (src.startsWith('/*', i)) { const e = src.indexOf('*/', i + 2); return e < 0 ? src.length : e + 2; }
+  return -1;
+}
+
+/** Indice della parentesi che chiude quella in `open`. */
+export function matchBracket(src: string, open: number): number {
+  const pairs: Record<string, string> = { '{': '}', '[': ']', '(': ')' };
+  const stack: string[] = [];
+  for (let i = open; i < src.length; i++) {
+    const s = skipToken(src, i);
+    if (s >= 0) { i = s - 1; continue; }
+    const c = src[i];
+    if (pairs[c]) stack.push(pairs[c]);
+    else if (c === '}' || c === ']' || c === ')') {
+      if (stack.pop() !== c) return -1;
+      if (!stack.length) return i;
+    }
+  }
+  return -1;
+}
+
+export interface Prop { key: string; start: number; valueStart: number; end: number } // end: dopo il valore (prima della virgola)
+
+/** Proprieta' di primo livello dell'oggetto che va da `open` ('{') a `close` ('}'). */
+export function objectProps(src: string, open: number, close: number): Prop[] {
+  const out: Prop[] = [];
+  let i = open + 1;
+  while (i < close) {
+    while (i < close && /[\s,]/.test(src[i])) i++;
+    const s = skipToken(src, i);
+    if (s >= 0 && (src[i] === '/' )) { i = s; continue; }
+    if (i >= close) break;
+    const start = i;
+    let key = '';
+    if (src[i] === "'" || src[i] === '"') { const e = skipToken(src, i); key = src.slice(i + 1, e - 1); i = e; }
+    else if (src[i] === '[') { const e = matchBracket(src, i); key = src.slice(i, e + 1); i = e + 1; }
+    else { const m = /^[\w$-]+/.exec(src.slice(i, close)); if (!m) break; key = m[0]; i += key.length; }
+    while (i < close && /\s/.test(src[i])) i++;
+    if (src[i] !== ':') break;
+    i++;
+    while (i < close && /\s/.test(src[i])) i++;
+    const valueStart = i;
+    for (; i < close; i++) {
+      const t = skipToken(src, i);
+      if (t >= 0) { i = t - 1; continue; }
+      if ('{[('.includes(src[i])) { i = matchBracket(src, i); continue; }
+      if (src[i] === ',' || src[i] === '\n' && /^\s*[\w$'"[]+\s*:/.test(src.slice(i + 1, close)) && !/[,{[(]\s*$/.test(src.slice(valueStart, i))) break;
+    }
+    let end = i;
+    while (end > valueStart && /\s/.test(src[end - 1])) end--;
+    out.push({ key, start, valueStart, end });
+  }
+  return out;
+}
+
+/** Trova l'oggetto del livello che contiene `map: label`: indici delle sue graffe. */
+export function findLevelObject(src: string, label: string): { open: number; close: number } | null {
+  const re = new RegExp(`\\bmap\\s*:\\s*${label.replace(/\$/g, '\\$')}\\b`);
+  const m = re.exec(src);
+  if (!m) return null;
+  // risale fino alla graffa non chiusa
+  for (let i = m.index; i >= 0; i--) {
+    if (src[i] !== '{') continue;
+    const close = matchBracket(src, i);
+    if (close > m.index) return { open: i, close };
+  }
+  return null;
+}
+
+const ident = (k: string) => /^[A-Za-z_$][\w$]*$/.test(k);
+const str = (s: string) => (s.includes("'") && !s.includes('"') ? JSON.stringify(s) : quote(s));
+
+/** Scrive un valore come letterale JS nello stile di levels.ts, su una riga se ci sta. */
+export function jsLiteral(v: unknown, indent = '', width = 110): string {
+  if (v === null || v === undefined) return 'undefined';
+  if (typeof v === 'string') return str(v);
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+  const inner = indent + '  ';
+  if (Array.isArray(v)) {
+    const one = `[${v.map(x => jsLiteral(x, inner, Infinity)).join(', ')}]`;
+    if (one.length + indent.length <= width || !v.length) return one;
+    return `[\n${v.map(x => inner + jsLiteral(x, inner, width) + ',').join('\n')}\n${indent}]`;
+  }
+  const entries = Object.entries(v as Record<string, unknown>).filter(([, x]) => x !== undefined);
+  if (!entries.length) return '{}';
+  const key = (k: string) => (ident(k) ? k : str(k));
+  const one = `{ ${entries.map(([k, x]) => `${key(k)}: ${jsLiteral(x, inner, Infinity)}`).join(', ')} }`;
+  if (one.length + indent.length <= width) return one;
+  return `{\n${entries.map(([k, x]) => `${inner}${key(k)}: ${jsLiteral(x, inner, width)},`).join('\n')}\n${indent}}`;
+}
+
+/** Cambia i campi indicati del LevelDef con `map: label`. Un valore undefined toglie il campo.
+ *  I campi non nominati restano com'erano, commenti compresi. */
+export function setLevelFields(src: string, label: string, fields: Record<string, unknown>): string {
+  const obj = findLevelObject(src, label);
+  if (!obj) throw new Error(`Livello con map: ${label} non trovato`);
+  const props = objectProps(src, obj.open, obj.close);
+  const lineStart = src.lastIndexOf('\n', props[0]?.start ?? obj.open) + 1;
+  const indent = props.length ? /^[ \t]*/.exec(src.slice(lineStart))![0] : '    ';
+  const edits: { from: number; to: number; text: string }[] = [];
+  const missing: string[] = [];
+  for (const [k, v] of Object.entries(fields)) {
+    const p = props.find(p => p.key === k);
+    if (p && v === undefined) {
+      // toglie la proprieta' con la sua virgola; se e' l'unica sulla riga toglie la riga
+      let from = p.start, to = p.end;
+      if (src[to] === ',') to++;
+      const ls = src.lastIndexOf('\n', from - 1) + 1, le = src.indexOf('\n', to);
+      if (/^\s*$/.test(src.slice(ls, from)) && /^\s*(\/\/.*)?$/.test(src.slice(to, le < 0 ? src.length : le))) { from = ls - 1; to = le < 0 ? src.length : le; }
+      else while (src[to] === ' ') to++;
+      edits.push({ from, to, text: '' });
+    } else if (p) edits.push({ from: p.valueStart, to: p.end, text: jsLiteral(v, indent, 110 - k.length - 2) });
+    else if (v !== undefined) missing.push(k);
+  }
+  if (missing.length) {
+    // nuove proprieta' prima della graffa di chiusura, una per riga
+    let at = obj.close;
+    while (at > obj.open && /\s/.test(src[at - 1])) at--;
+    const comma = src[at - 1] === ',' || src[at - 1] === '{' ? '' : ',';
+    edits.push({ from: at, to: at, text: comma + missing.map(k => `\n${indent}${k}: ${jsLiteral(fields[k], indent, 110 - k.length - 2)},`).join('') });
+  }
+  edits.sort((a, b) => b.from - a.from);
+  for (const e of edits) src = src.slice(0, e.from) + e.text + src.slice(e.to);
+  return src;
+}
+
+/** Aggiunge un piano nuovo: la costante della mappa prima di LEVELS e la voce `key: {...}` in fondo a LEVELS. */
+export function insertLevel(src: string, label: string, key: string, rows: string[], def: Record<string, unknown>): string {
+  const at = src.search(/\n(export\s+)?const\s+LEVELS\b/);
+  if (at < 0) throw new Error('LEVELS non trovato');
+  if (new RegExp(`\\bconst\\s+${label}\\b`).test(src)) throw new Error(`Esiste già una costante ${label}`);
+  src = src.slice(0, at) + `\n\nconst ${label} = ${arrayLiteral(rows)};\n` + src.slice(at);
+  const open = src.indexOf('{', src.search(/\n(export\s+)?const\s+LEVELS\b/));
+  const close = matchBracket(src, open);
+  if (objectProps(src, open, close).some(p => p.key === key)) throw new Error(`Il piano ${key} esiste già`);
+  const body = Object.entries(def).filter(([, v]) => v !== undefined)
+    .map(([k, v]) => `    ${k}: ${k === 'map' ? label : jsLiteral(v, '    ', 106 - k.length)},`).join('\n');
+  let end = close;
+  while (/\s/.test(src[end - 1])) end--;
+  const comma = src[end - 1] === ',' || src[end - 1] === '{' ? '' : ',';
+  return src.slice(0, end) + `${comma}\n  ${/^-?\d+$/.test(key) ? key : `[${key}]`}: {\n${body}\n  },` + src.slice(end);
+}

@@ -19,6 +19,20 @@
       <section>
         <h2>Strumenti</h2>
         <div id="tools" class="btns"></div>
+        <div id="altrow" hidden>
+          <div class="row">Altezza da dare <span id="altbtns" class="btns"></span></div>
+          <p class="tip">Trascina un rettangolo per alzare il pavimento. Tasto destro: piano terra. Tra due caselle di altezza diversa c'è un gradone (linea arancione); per salire serve una Scala (S) con la cima più alta di 1 o 2.</p>
+        </div>
+        <div id="selpanel" hidden>
+          <div class="row" id="selinfo"></div>
+          <div class="btns">
+            <button id="selcopy" title="Ctrl+C">Copia</button><button id="selcut" title="Ctrl+X">Taglia</button><button id="selpaste" title="Ctrl+V">Incolla</button><button id="selclear" title="Canc">Svuota</button>
+          </div>
+          <div class="btns">
+            <button id="selrot" title="[ o ]">Ruota ↻</button><button id="selfliph">Specchia ↔</button><button id="selflipv">Specchia ↕</button>
+          </div>
+          <p class="tip">Il pezzo porta con sé altezze, boss, scontri, scrigni, personaggi e consigli. Ruota e Specchia agiscono sul pezzo da incollare o sulla selezione.</p>
+        </div>
       </section>
       <section>
         <h2>Caselle</h2>
@@ -31,6 +45,8 @@
         <label class="row"><input type="checkbox" id="showchars" /> Mostra i caratteri</label>
         <label class="row"><input type="checkbox" id="showgrid" checked /> Griglia</label>
         <label class="row"><input type="checkbox" id="showunreach" checked /> Evidenzia caselle irraggiungibili</label>
+        <label class="row"><input type="checkbox" id="showalt" checked /> Numeri delle altezze</label>
+        <button id="walk" class="primary">Cammina in prima persona</button>
       </section>
     </aside>
     <div id="stagewrap">
@@ -38,10 +54,27 @@
       <div id="coords"></div>
     </div>
     <aside id="right">
+      <section id="inspector" hidden>
+        <h2>Casella</h2>
+        <div id="inspbody"></div>
+        <datalist id="npclist"></datalist>
+      </section>
+      <section>
+        <h2>Piano</h2>
+        <label class="row">Nome <input id="lvname" size="20" /></label>
+        <label class="row">Si sale verso <select id="lvup"></select></label>
+        <label class="row">Piano sotto <select id="lvdown"></select></label>
+        <label class="row">Incontri casuali: <input id="lvrate" type="number" min="0" max="100" /> % per passo</label>
+        <div class="row" id="lvrandom"></div>
+        <div class="row"><select id="lvrandadd"></select></div>
+        <div class="row"><button id="orphans" title="Elimina boss, scontri, scrigni, personaggi e consigli rimasti su caselle che non li hanno più">Togli le voci orfane</button></div>
+        <div id="createrow" hidden>
+          <div class="row">Numero del piano <input id="createkey" type="number" placeholder="auto" /> <button id="createsrc" class="primary">Crea nel gioco</button></div>
+        </div>
+      </section>
       <section>
         <h2>Mappa</h2>
         <p class="tip" id="levelinfo"></p>
-        <label class="row">Nome <input id="mapname" size="14" /></label>
         <div class="row">Larghezza <input id="mapw" type="number" min="3" max="128" /> Altezza <input id="maph" type="number" min="3" max="128" /></div>
         <div class="row">Ancora <select id="anchor"><option value="tl">in alto a sinistra</option><option value="c">al centro</option><option value="br">in basso a destra</option></select> <button id="resize">Ridimensiona</button></div>
         <div class="row">Partenza <span id="startinfo"></span> <select id="startdir"></select></div>
@@ -81,6 +114,10 @@
       <div class="btns"><button value="cancel">Annulla</button><button value="new">Come nuova mappa</button><button value="replace" class="primary">Sostituisci la mappa aperta</button></div>
     </form>
   </dialog>
+  <div id="walker" hidden>
+    <div id="walkview"></div>
+    <div id="walkbar"><span id="walkinfo"></span><span class="tip">W/S avanti e indietro · A/D di lato · Q/E ruota · Esc chiude</span><button id="walkclose">Chiudi</button></div>
+  </div>
   <div id="toast"></div>
   <script type="module" src="./src/editor/main.ts"></script>
 </body>
