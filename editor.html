@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Abissi di Morvane – Editor delle mappe</title>
+  <meta name="claude:search" content="Editor di mappe a griglia per un dungeon crawler in prima persona. Si disegnano roccia, pavimento, corridoi diagonali, porte, scale, trappole, scrigni e boss con matita, linee e rettangoli, e la mappa si controlla ed esporta come testo o TypeScript. Aspetto scuro da pergamena, simile a un tile editor." />
+  <link rel="stylesheet" href="./src/editor/editor.css" />
+</head>
+<body>
+  <header>
+    <h1>Editor delle mappe</h1>
+    <div id="maps"></div>
+    <div class="spacer"></div>
+    <span id="srcstatus"></span>
+  </header>
+  <main>
+    <aside id="left">
+      <section>
+        <h2>Strumenti</h2>
+        <div id="tools" class="btns"></div>
+        <div id="altrow" hidden>
+          <div class="row">Altezza da dare <span id="altbtns" class="btns"></span></div>
+          <p class="tip">Trascina un rettangolo per alzare il pavimento. Tasto destro: piano terra. Tra due caselle di altezza diversa c'è un gradone (linea arancione); per salire serve una Scala (S) con la cima più alta di 1 o 2.</p>
+        </div>
+        <div id="selpanel" hidden>
+          <div class="row" id="selinfo"></div>
+          <div class="btns">
+            <button id="selcopy" title="Ctrl+C">Copia</button><button id="selcut" title="Ctrl+X">Taglia</button><button id="selpaste" title="Ctrl+V">Incolla</button><button id="selclear" title="Canc">Svuota</button>
+          </div>
+          <div class="btns">
+            <button id="selrot" title="[ o ]">Ruota ↻</button><button id="selfliph">Specchia ↔</button><button id="selflipv">Specchia ↕</button>
+          </div>
+          <p class="tip">Il pezzo porta con sé altezze, boss, scontri, scrigni, personaggi e consigli. Ruota e Specchia agiscono sul pezzo da incollare o sulla selezione.</p>
+        </div>
+      </section>
+      <section>
+        <h2>Caselle</h2>
+        <div id="palette"></div>
+        <label class="row">Altro carattere <input id="customch" maxlength="1" size="2" /></label>
+        <p class="tip">Tasto sinistro: disegna. Tasto destro: roccia. Alt+clic: preleva. Rotella: zoom. Spazio+trascina o tasto centrale: sposta. Home: adatta. Ctrl+Z / Ctrl+Y: annulla e ripeti.</p>
+      </section>
+      <section>
+        <h2>Vista</h2>
+        <label class="row"><input type="checkbox" id="showchars" /> Mostra i caratteri</label>
+        <label class="row"><input type="checkbox" id="showgrid" checked /> Griglia</label>
+        <label class="row"><input type="checkbox" id="showunreach" checked /> Evidenzia caselle irraggiungibili</label>
+        <label class="row"><input type="checkbox" id="showalt" checked /> Numeri delle altezze</label>
+        <button id="walk" class="primary">Cammina in prima persona</button>
+      </section>
+    </aside>
+    <div id="stagewrap">
+      <canvas id="stage"></canvas>
+      <div id="coords"></div>
+    </div>
+    <aside id="right">
+      <section id="inspector" hidden>
+        <h2>Casella</h2>
+        <div id="inspbody"></div>
+        <datalist id="npclist"></datalist>
+      </section>
+      <section>
+        <h2>Piano</h2>
+        <label class="row">Nome <input id="lvname" size="20" /></label>
+        <label class="row">Si sale verso <select id="lvup"></select></label>
+        <label class="row">Piano sotto <select id="lvdown"></select></label>
+        <label class="row">Incontri casuali: <input id="lvrate" type="number" min="0" max="100" /> % per passo</label>
+        <div class="row" id="lvrandom"></div>
+        <div class="row"><select id="lvrandadd"></select></div>
+        <div class="row"><button id="orphans" title="Elimina boss, scontri, scrigni, personaggi e consigli rimasti su caselle che non li hanno più">Togli le voci orfane</button></div>
+        <div id="createrow" hidden>
+          <div class="row">Numero del piano <input id="createkey" type="number" placeholder="auto" /> <button id="createsrc" class="primary">Crea nel gioco</button></div>
+        </div>
+      </section>
+      <section>
+        <h2>Mappa</h2>
+        <p class="tip" id="levelinfo"></p>
+        <div class="row">Larghezza <input id="mapw" type="number" min="3" max="128" /> Altezza <input id="maph" type="number" min="3" max="128" /></div>
+        <div class="row">Ancora <select id="anchor"><option value="tl">in alto a sinistra</option><option value="c">al centro</option><option value="br">in basso a destra</option></select> <button id="resize">Ridimensiona</button></div>
+        <div class="row">Partenza <span id="startinfo"></span> <select id="startdir"></select></div>
+        <p class="tip">Freccia rossa: partenza (si arriva scendendo). Freccia azzurra: arrivo risalendo dal piano sotto.</p>
+      </section>
+      <section id="rotorsec" hidden>
+        <h2>Sezioni rotanti</h2>
+        <div id="rotors"></div>
+        <p class="tip">Anteprima di come gira la sezione azionando la leva. Si disegna solo con tutto a 0°.</p>
+      </section>
+      <section>
+        <h2>Controllo</h2>
+        <div id="problems"></div>
+      </section>
+      <section>
+        <h2>Esporta e importa</h2>
+        <div class="btns">
+          <button id="copyts">Copia come TypeScript</button>
+          <button id="copytxt">Copia come testo</button>
+          <button id="download">Scarica .txt</button>
+          <button id="importbtn">Importa…</button>
+        </div>
+        <div class="btns" id="srcbtns" hidden>
+          <button id="savesrc" class="primary">Salva nel gioco</button>
+          <button id="reloadsrc">Ricarica dal gioco</button>
+          <a id="playlink" href="./" target="morvane">Apri il gioco ↗</a>
+        </div>
+      </section>
+    </aside>
+  </main>
+  <dialog id="importdlg">
+    <form method="dialog">
+      <h2>Importa una mappa</h2>
+      <p>Incolla le righe della mappa, oppure l'array TypeScript (<code>export const NOME = [ '…', ];</code>). Puoi anche caricare un file.</p>
+      <textarea id="importtext" rows="18" cols="60" spellcheck="false"></textarea>
+      <div class="row"><input type="file" id="importfile" accept=".txt,.ts,.map,text/plain" /></div>
+      <div class="btns"><button value="cancel">Annulla</button><button value="new">Come nuova mappa</button><button value="replace" class="primary">Sostituisci la mappa aperta</button></div>
+    </form>
+  </dialog>
+  <div id="walker" hidden>
+    <div id="walkview"></div>
+    <div id="walkbar"><span id="walkinfo"></span><span class="tip">W/S avanti e indietro · A/D di lato · Q/E ruota · Esc chiude</span><button id="walkclose">Chiudi</button></div>
+  </div>
+  <div id="toast"></div>
+  <script type="module" src="./src/editor/main.ts"></script>
+</body>
+</html>
