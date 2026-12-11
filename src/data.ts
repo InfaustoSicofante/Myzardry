@@ -170,12 +170,10 @@ for (const [id, h] of Object.entries(HEARTS)) {
 // Ciondoli di classe (economici, per l'inizio del gioco prima delle Vestigia): una parte di cio' che dona la Vestigia, solo come equipaggiamento. Ognuno permette di
 // indossare il pezzo di protezione della sua classe; l'arma di classe resta del Cuore. Nessuna abilita', nessun limite.
 const PENDANTS: Record<string, string> = {
-  guerriero: 'piastre', mago: 'veste', sacerdote: 'mitra', ladro: 'ombra',
-  saggio: 'sapere', samurai: 'kabuto', paladino: 'usbergo', ombra: 'fascia',
+  guerriero: 'piastre', mago: 'veste', sacerdote: 'mitra', ladro: 'ombra', // solo le quattro classi base
 };
 for (const [cls, item] of Object.entries(PENDANTS)) {
-  const elite = !!HEARTS[cls].needs;
-  ITEMS[`ciondolo_${cls}`] = { name: `Ciondolo ${cls === 'ombra' ? "dell'" : 'del '}${HEARTS[cls].name}`, slot: 'acc', abilities: [], grants: [item], price: elite ? 90 : 50, shop: true };
+  ITEMS[`ciondolo_${cls}`] = { name: `Ciondolo del ${HEARTS[cls].name}`, slot: 'acc', abilities: [], grants: [item], price: 50, shop: true };
 }
 Object.assign(ITEMS, {
   rel_legno: { name: 'Reliquiario di legno', slot: 'acc', abilities: [], price: 120, shop: true,
