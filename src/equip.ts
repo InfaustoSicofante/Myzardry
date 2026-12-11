@@ -204,7 +204,7 @@ export function openShop(st: PartyState, onClose: () => void) {
       return names.length ? `<div class="small good">già imparato da: ${names.join(', ')}</div>` : '';
     };
     el.innerHTML = `<div class="equipbox">
-      <div class="ehead"><h2>Bottega di Morvane</h2><span class="gold">Oro: ${st.gold}</span><button id="eq-close"><kbd>Esc</kbd>Chiudi</button></div>
+      <div class="ehead"><h2>Bottega di Orzabal</h2><span class="gold">Oro: ${st.gold}</span><button id="eq-close"><kbd>Esc</kbd>Chiudi</button></div>
       <div class="msg">${msg}</div>
       <div class="ecols two">
         <div class="card"><div class="sub2">In vendita</div>

@@ -563,7 +563,7 @@ function renderTown() {
       <button data-k="1"><kbd>1</kbd>Locanda: riposa e sali di livello</button>
       <button data-k="2" ${dead.length ? '' : 'disabled'}><kbd>2</kbd>Tempio: resuscita i caduti${dead.length ? ` (${temple} oro)` : ''}</button>
       <button data-k="3" ${s.party.some(alive) ? '' : 'disabled'}><kbd>3</kbd>Scendi nell'Atrio delle Vestigia</button>
-      <button data-k="4"><kbd>4</kbd>Bottega: compra e vendi equipaggiamento</button>
+      <button data-k="4"><kbd>4</kbd>Bottega di Orzabal, il fabbro: compra e vendi equipaggiamento</button>
       <button data-k="5"><kbd>5</kbd>Equipaggiamento e abilità</button>
       <button data-k="6"><kbd>6</kbd>Nuova partita</button>
       <div style="color:var(--dim);font-size:12px;margin-top:8px">Salvataggio automatico in città.</div>
