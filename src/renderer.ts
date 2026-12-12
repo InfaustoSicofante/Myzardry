@@ -28,6 +28,12 @@ function rockNoise(x: number, y: number, z: number) {
   return oct(x * 1.3, y * 1.3, z * 1.3) * 0.65 + oct(x * 3.1 + 7, y * 3.1, z * 3.1 + 3) * 0.35;
 }
 
+/** Atmosfera di un piano: colore della nebbia e della luce ambiente, colore e frequenza delle torce a parete,
+ *  pulviscolo nell'aria (0 = niente). */
+export interface Look { fog: number; far: number; ambient: number; ambientI: number; torch: number; torches: number; dust: number; dustI: number }
+export const DEFAULT_LOOK: Look = { fog: 0x050403, far: 13, ambient: 0x5a5a70, ambientI: 0.25, torch: 0xff9a4a, torches: 0.16, dust: 0xd8c8a0, dustI: 0.35 };
+const LAMPS = 4; // luci vere condivise tra torce e bracieri: si accendono le piu' vicine al party
+
 export class DungeonView {
   renderer: THREE.WebGLRenderer;
   scene = new THREE.Scene();
@@ -49,6 +55,13 @@ export class DungeonView {
   /** Quanto le pareti sembrano roccia di caverna (0 = muri lisci). */
   rough = 0.8;
   private eyeY = EYE;
+  look: Look = DEFAULT_LOOK;
+  private ambient = new THREE.AmbientLight(0x5a5a70, 0.25);
+  private lamps: THREE.PointLight[] = [];
+  private sources: { pos: THREE.Vector3; color: THREE.Color; base: number; phase: number }[] = [];
+  private glows: { s: THREE.Sprite; size: number; phase: number }[] = [];
+  private dust?: THREE.Points;
+  private lampTimer = 0;
 
   constructor(container: HTMLElement, private map: string[]) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -57,7 +70,9 @@ export class DungeonView {
     this.camera = new THREE.PerspectiveCamera(72, 1, 0.05, 60);
     this.scene.background = new THREE.Color(0x050403);
     this.scene.fog = new THREE.Fog(0x050403, 2, 13);
-    this.scene.add(new THREE.AmbientLight(0x5a5a70, 0.25));
+    this.scene.add(this.ambient);
+    for (let i = 0; i < LAMPS; i++) { const l = new THREE.PointLight(0xff9a4a, 0, 8, 1.5); this.lamps.push(l); this.scene.add(l); }
+    this.makeDust();
     this.torch = new THREE.PointLight(0xffa860, 6, 14, 1.4);
     this.scene.add(this.torch);
     this.scene.add(this.level);
@@ -79,6 +94,45 @@ export class DungeonView {
     this.build();
   }
 
+  /** Applica l'atmosfera del piano (va chiamata prima di setMap). */
+  setLook(look?: Partial<Look>) {
+    const L = this.look = { ...DEFAULT_LOOK, ...look };
+    this.scene.background = new THREE.Color(L.fog);
+    this.scene.fog = new THREE.Fog(L.fog, 2, L.far);
+    this.ambient.color.set(L.ambient); this.ambient.intensity = L.ambientI;
+    if (this.dust) {
+      const m = this.dust.material as THREE.PointsMaterial;
+      m.color.set(L.dust); m.opacity = L.dustI; this.dust.visible = L.dustI > 0;
+    }
+  }
+
+  /** Pulviscolo che fluttua nell'aria attorno al party. */
+  private makeDust() {
+    const N = 260, pos = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) { pos[i * 3] = (Math.random() - 0.5) * 12; pos[i * 3 + 1] = Math.random() * WALL_H; pos[i * 3 + 2] = (Math.random() - 0.5) * 12; }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.PointsMaterial({ size: 0.035, map: T.glowTexture(), transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xd8c8a0 });
+    this.dust = new THREE.Points(geo, mat);
+    this.dust.frustumCulled = false;
+    this.scene.add(this.dust);
+  }
+
+  /** Alone luminoso attorno a una fiamma. */
+  private glow(parent: THREE.Object3D, x: number, y: number, z: number, size: number, color: number) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glowTexture(), color, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending }));
+    s.position.set(x, y, z); s.scale.set(size, size, 1);
+    parent.add(s);
+    this.glows.push({ s, size, phase: Math.random() * 10 });
+    return s;
+  }
+  /** Segna un punto come sorgente di luce (torcia o braciere): una delle luci condivise ci si posera' vicino. */
+  private lightAt(parent: THREE.Object3D, x: number, y: number, z: number, color: number, base: number) {
+    const m = new THREE.Object3D();
+    m.position.set(x, y, z); m.userData.light = { color, base };
+    parent.add(m);
+  }
+
   resize() {
     const el = this.renderer.domElement.parentElement!;
     const w = el.clientWidth, h = el.clientHeight;
@@ -88,9 +142,11 @@ export class DungeonView {
   }
 
   private build() {
-    const wallMat = new THREE.MeshLambertMaterial({ map: T.fileTexture('wall', T.stoneWall), side: THREE.DoubleSide });
-    const floorMat = new THREE.MeshLambertMaterial({ map: T.fileTexture('floor', T.floorTiles) });
-    const ceilMat = new THREE.MeshLambertMaterial({ map: T.fileTexture('ceiling', T.ceilingRock) });
+    this.glows = []; this.sources = [];
+    const ws = T.surface('wall', T.stoneWall), fs = T.surface('floor', T.floorTiles, 2), cs = T.surface('ceiling', T.ceilingRock, 2);
+    const wallMat = new THREE.MeshLambertMaterial({ map: ws.map, normalMap: ws.normal, normalScale: new THREE.Vector2(1.4, 1.4), side: THREE.DoubleSide });
+    const floorMat = new THREE.MeshLambertMaterial({ map: fs.map, normalMap: fs.normal, normalScale: new THREE.Vector2(1.1, 1.1) });
+    const ceilMat = new THREE.MeshLambertMaterial({ map: cs.map, normalMap: cs.normal });
     const doorMat = new THREE.MeshLambertMaterial({ map: T.fileTexture('door', T.doorWood) });
     const trapMat = new THREE.MeshLambertMaterial({ map: T.trapTiles() });
     const chestMat = new THREE.MeshLambertMaterial({ map: T.chestTexture() });
@@ -100,6 +156,7 @@ export class DungeonView {
     const h = CELL / 2;
     const alt = this.alt;
     const walk = (x: number, y: number) => { const c = this.map[y]?.[x] ?? '#'; return c !== '#' && !isBlocker(c); };
+    const torchSpots: { x: number; y: number; d: number; fy: number }[] = [];
     let maxAlt = 0;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (this.map[y][x] !== '#') maxAlt = Math.max(maxAlt, altAt(alt, x, y));
     const CEIL = WALL_H + maxAlt * STEP_H;
@@ -207,6 +264,7 @@ export class DungeonView {
       // muri solo sui lati che confinano con roccia
       for (const seg of wallSegments(this.map, x, y)) addWall(cx, cz, seg);
       const fy = floorLevel(this.map, alt, x, y) * STEP_H;
+      if (ch === '.') for (const d of [0, 2, 4, 6]) if (solid(x + DIRS8[d].x, y + DIRS8[d].y)) torchSpots.push({ x, y, d, fy });
       const before = this.level.children.length;
       this.buildCell(ch, x, y, cx, cz, fy, CEIL, { solid, flatGeo, doorMat, trapMat, chestMat, stoneMat, stepMat, stone });
       // gli oggetti della cella poggiano sul suo pavimento
@@ -218,6 +276,53 @@ export class DungeonView {
       }
     }
     buildWalls();
+    this.placeTorches(torchSpots);
+    // sorgenti di luce: torce e bracieri, in coordinate del mondo
+    this.level.updateMatrixWorld(true);
+    this.level.traverse(o => {
+      const L = o.userData.light;
+      if (!L) return;
+      this.sources.push({ pos: o.getWorldPosition(new THREE.Vector3()), color: new THREE.Color(L.color), base: L.base, phase: Math.random() * 10 });
+    });
+    this.lampTimer = 0;
+  }
+
+  /** Torce a parete: poche e distanziate, sempre negli stessi punti per una data mappa. */
+  private placeTorches(spots: { x: number; y: number; d: number; fy: number }[]) {
+    const density = this.look.torches;
+    if (density <= 0) return;
+    const hash = (x: number, y: number, d: number) => {
+      let n = Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(d + 1, 83492791);
+      n = Math.imul(n ^ (n >>> 13), 1274126177);
+      return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+    };
+    const taken: { x: number; y: number }[] = [];
+    const iron = new THREE.MeshLambertMaterial({ color: 0x2e2a26 });
+    const wood = new THREE.MeshLambertMaterial({ color: 0x4a3220 });
+    const fire = new THREE.MeshBasicMaterial({ color: 0xffc070 });
+    const h = CELL / 2;
+    spots.sort((a, b) => hash(a.x, a.y, a.d) - hash(b.x, b.y, b.d));
+    for (const s of spots) {
+      if (hash(s.x, s.y, s.d) > density) break;
+      if (taken.some(t => Math.abs(t.x - s.x) + Math.abs(t.y - s.y) < 3)) continue;
+      taken.push(s);
+      const dx = DIRS8[s.d].x, dz = DIRS8[s.d].y;
+      const y = s.fy + 1.45;
+      // la roccia sporge verso il corridoio: la torcia si appoggia dove la parete arriva davvero
+      const wx = s.x * CELL + dx * h, wz = s.y * CELL + dz * h;
+      const bump = this.rough * 0.42 * rockNoise(wx, y, wz) + 0.04;
+      const g = new THREE.Group();
+      g.position.set(wx - dx * bump, 0, wz - dz * bump);
+      g.rotation.y = Math.atan2(-dx, -dz);
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.26, 0.04), iron); plate.position.set(0, y, 0.0); g.add(plate);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.22), iron); arm.position.set(0, y - 0.05, 0.11); g.add(arm);
+      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.025, 0.36, 6), wood);
+      stick.position.set(0, y + 0.08, 0.2); stick.rotation.x = 0.25; g.add(stick);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.18, 7), fire); flame.position.set(0, y + 0.33, 0.24); g.add(flame);
+      this.glow(g, 0, y + 0.33, 0.25, 1.2, this.look.torch);
+      this.lightAt(g, 0, y + 0.3, 0.45, this.look.torch, 3.6);
+      this.level.add(g);
+    }
   }
 
   private buildCell(ch: string, x: number, y: number, cx: number, cz: number, fy: number, CEIL: number, k: {
@@ -271,6 +376,8 @@ export class DungeonView {
         bowl.position.y = 0.78; g.add(bowl);
         const flame = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.38, 8), new THREE.MeshBasicMaterial({ color: 0xffb347 }));
         flame.position.y = 1.05; g.add(flame);
+        this.glow(g, 0, 1.08, 0, 1.0, 0xffa040);
+        this.lightAt(g, 0, 1.3, 0, 0xffa050, 3.2);
         g.position.set(cx, 0, cz);
         this.level.add(g);
       } else if (ch === 'P') {
@@ -329,7 +436,9 @@ export class DungeonView {
         for (const sx of [-0.5, 0.5]) {
           stone(new THREE.CylinderGeometry(0.05, 0.05, 0.25, 8), sx, 1.035, 0, g, wax);
           stone(new THREE.ConeGeometry(0.035, 0.09, 6), sx, 1.2, 0, g, fire);
+          this.glow(g, sx, 1.21, 0, 0.32, 0xffc060);
         }
+        this.lightAt(g, 0, 1.4, 0, 0xffc070, 1.6);
         g.position.set(cx, 0, cz);
         this.level.add(g);
       }
@@ -445,7 +554,35 @@ export class DungeonView {
     const fwd = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     this.torch.position.copy(this.camera.position).addScaledVector(fwd, 0.3);
     this.torch.position.y += 0.15;
-    this.torch.intensity = 6 + Math.sin(time * 13) * 0.5 + Math.sin(time * 7.3) * 0.7;
+    this.torch.intensity = 4.2 + Math.sin(time * 13) * 0.35 + Math.sin(time * 7.3) * 0.5;
+    // luci condivise sulle sorgenti piu' vicine (ricalcolate ogni tanto), con un tremolio ciascuna
+    const cam = this.camera.position;
+    this.lampTimer -= dt;
+    if (this.lampTimer <= 0) {
+      this.lampTimer = 0.25;
+      const near = this.sources.map(s => ({ s, d: s.pos.distanceToSquared(cam) })).filter(e => e.d < 15 * 15).sort((a, b) => a.d - b.d).slice(0, LAMPS);
+      this.lamps.forEach((l, i) => { l.userData.src = near[i]?.s; if (near[i]) { l.position.copy(near[i].s.pos); l.color.copy(near[i].s.color); } });
+    }
+    for (const l of this.lamps) {
+      const s = l.userData.src as typeof this.sources[number] | undefined;
+      l.intensity = s ? s.base * (0.85 + Math.sin(time * 9 + s.phase) * 0.08 + Math.sin(time * 23 + s.phase * 2) * 0.06) : 0;
+    }
+    for (const g of this.glows) {
+      const k = 1 + Math.sin(time * 11 + g.phase) * 0.07 + Math.sin(time * 27 + g.phase) * 0.05;
+      g.s.scale.set(g.size * k, g.size * k, 1);
+    }
+    if (this.dust?.visible) {
+      // il pulviscolo resta attorno al party e scende piano, girando su se stesso
+      const p = this.dust.geometry.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < p.count; i++) {
+        let x = p.getX(i) + Math.sin(time * 0.3 + i) * 0.002, y = p.getY(i) - dt * 0.03, z = p.getZ(i) + Math.cos(time * 0.27 + i * 1.7) * 0.002;
+        if (x - cam.x > 6) x -= 12; else if (x - cam.x < -6) x += 12;
+        if (z - cam.z > 6) z -= 12; else if (z - cam.z < -6) z += 12;
+        if (y < this.eyeY - EYE) y += WALL_H;
+        p.setXYZ(i, x, y, z);
+      }
+      p.needsUpdate = true;
+    }
     // mostri in combattimento davanti al party
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
     this.monsterSprites.forEach((s, i) => {

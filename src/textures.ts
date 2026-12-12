@@ -216,10 +216,10 @@ const ART: Record<string, MonsterArt> = {
 const loader = new THREE.TextureLoader();
 
 /** Texture da file in public/assets/tex, con ripiego su quella generata se il file manca. */
-export function fileTexture(name: string, fallback: () => THREE.Texture, repeat = 1) {
+export function fileTexture(name: string, fallback: () => THREE.Texture, repeat = 1, onImage?: (img: CanvasImageSource & { width: number; height: number }) => void) {
   const fb = fallback();
-  const t = loader.load(`./assets/tex/${name}.jpg`, () => { fb.dispose(); }, undefined, () => {
-    (t as THREE.Texture<unknown>).image = fb.image; t.needsUpdate = true;
+  const t = loader.load(`./assets/tex/${name}.jpg`, () => { onImage?.(t.image as HTMLImageElement); fb.dispose(); }, undefined, () => {
+    (t as THREE.Texture<unknown>).image = fb.image; t.needsUpdate = true; onImage?.(fb.image as HTMLCanvasElement);
   });
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -251,4 +251,65 @@ export function monsterTexture(id: string) {
     spriteCache.set(id, t);
   }
   return t;
+}
+
+// ---- Rilievo e luci ----------------------------------------------------------------
+
+const normalCache = new Map<string, { map: THREE.Texture; normal: THREE.CanvasTexture }>();
+/** Texture di superficie con la sua normal map, ricavata dalla luminosita' dell'immagine (le parti scure
+ *  sono fughe e crepe, quindi piu' in profondita'). strength regola quanto la luce fa risaltare il rilievo. */
+export function surface(name: string, fallback: () => THREE.Texture, strength = 2.5) {
+  const key = `${name}:${strength}`;
+  const hit = normalCache.get(key);
+  if (hit) return hit;
+  const [nc, ng] = canvas(4);
+  ng.fillStyle = 'rgb(128,128,255)'; ng.fillRect(0, 0, 4, 4);
+  const normal = new THREE.CanvasTexture(nc);
+  normal.wrapS = normal.wrapT = THREE.RepeatWrapping;
+  normal.colorSpace = THREE.NoColorSpace;
+  const map = fileTexture(name, fallback, 1, img => {
+    const S = Math.min(512, img.width, img.height);
+    const [c, g] = canvas(S);
+    g.drawImage(img, 0, 0, S, S);
+    const src = g.getImageData(0, 0, S, S).data;
+    const lum = new Float32Array(S * S);
+    for (let i = 0; i < S * S; i++) lum[i] = (src[i * 4] * 0.3 + src[i * 4 + 1] * 0.59 + src[i * 4 + 2] * 0.11) / 255;
+    // leggera sfocatura: il rilievo segue le pietre, non la grana dell'immagine
+    const blur = new Float32Array(S * S);
+    const at = (a: Float32Array, x: number, y: number) => a[((y + S) % S) * S + ((x + S) % S)];
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      let s = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) s += at(lum, x + i, y + j);
+      blur[y * S + x] = s / 9;
+    }
+    const out = g.createImageData(S, S);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const dx = (at(blur, x + 1, y) - at(blur, x - 1, y)) * strength;
+      const dy = (at(blur, x, y + 1) - at(blur, x, y - 1)) * strength;
+      const len = Math.hypot(dx, dy, 1);
+      const o = (y * S + x) * 4;
+      out.data[o] = (-dx / len * 0.5 + 0.5) * 255;
+      out.data[o + 1] = (dy / len * 0.5 + 0.5) * 255;
+      out.data[o + 2] = (1 / len * 0.5 + 0.5) * 255;
+      out.data[o + 3] = 255;
+    }
+    g.putImageData(out, 0, 0);
+    normal.image = c; normal.needsUpdate = true;
+  });
+  const res = { map, normal };
+  normalCache.set(key, res);
+  return res;
+}
+
+let glowTex: THREE.CanvasTexture | null = null;
+/** Alone morbido per fiamme e luci (si somma alla scena). */
+export function glowTexture() {
+  if (glowTex) return glowTex;
+  const S = 64, [c, g] = canvas(S);
+  const grd = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  grd.addColorStop(0, 'rgba(255,255,255,1)');
+  grd.addColorStop(0.25, 'rgba(255,255,255,0.45)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, S, S);
+  glowTex = new THREE.CanvasTexture(c);
+  return glowTex;
 }

@@ -5,6 +5,7 @@
 // \ e / corridoi diagonali, S scala (sale verso l'unico vicino piu' alto nel campo alt),
 // O colonna, M statua, H altare (oggetti in rilievo: occupano la cella).
 import { FLOOR1 } from './data';
+import type { Look } from './renderer';
 
 export interface LevelDef {
   name: string;
@@ -23,6 +24,7 @@ export interface LevelDef {
   tips?: Record<string, string>;        // cella -> consiglio mostrato la prima volta che ci si passa (tutorial)
   npcs?: Record<string, string>;        // cella 'N' -> personaggio non giocante
   alt?: string[];
+  look?: Partial<Look>;                 // atmosfera: nebbia, luce ambiente, torce, pulviscolo (manca = predefinita)
   rough?: number;                       // pareti da caverna: 0 lisce, 1 roccia viva (manca = 0.8)                       // altezza del pavimento in gradini, una cifra 0-4 per cella (manca = tutto 0)
 }
 
@@ -121,6 +123,7 @@ export const LEVELS: Record<number, LevelDef> = {
     name: 'Galleria dei Novizi',
     map: NOVIZI,
     rough: 0.6,
+    look: { fog: 0x0a0705, ambient: 0x7a6650, ambientI: 0.3, torch: 0xffa050, torches: 0.45, dust: 0xe0c890, dustI: 0.3 },
     alt: alza(NOVIZI, tratto(1, 7, 3, 2)), // la galleria sale di mezzo muro prima delle scale
     start: { x: 1, y: 1, dir: 2 },
     up: 'town', down: 0,
@@ -144,6 +147,7 @@ export const LEVELS: Record<number, LevelDef> = {
     name: 'Atrio delle Vestigia',
     map: ATRIO,
     rough: 0.35, // il tempio e' scavato e squadrato, ma vecchio
+    look: { fog: 0x0c0905, far: 15, ambient: 0x8a7650, ambientI: 0.32, torch: 0xffb050, torches: 0.5, dust: 0xffd890, dustI: 0.45 }, // oro caldo
     alt: alza(ATRIO, { '9,1': 2, '17,9': 1, '9,17': 1 }), // i boss delle ali stanno su un podio
     start: { x: 7, y: 7, dir: 2 },
     arrive: { x: 13, y: 11, dir: 6 },
@@ -159,6 +163,7 @@ export const LEVELS: Record<number, LevelDef> = {
     name: 'Sacrario delle Vestigia',
     map: SACRARIO,
     rough: 0.45,
+    look: { fog: 0x06060c, ambient: 0x5a5a90, ambientI: 0.3, torch: 0x8fb0ff, torches: 0.45, dust: 0xb0c0ff, dustI: 0.4 }, // fiamme fredde
     alt: alza(SACRARIO, { '9,1': 2, '17,12': 1 }),
     start: { x: 7, y: 7, dir: 2 },
     arrive: { x: 11, y: 11, dir: 6 },
@@ -178,6 +183,7 @@ export const LEVELS: Record<number, LevelDef> = {
     name: 'Piano 1',
     map: FLOOR1,
     rough: 1,
+    look: { fog: 0x040604, far: 12, ambient: 0x4a6a50, ambientI: 0.25, torch: 0xff9040, torches: 0.2, dust: 0x9aff8a, dustI: 0.3 }, // miniera: poche torce, spore verdi
     alt: alza(FLOOR1, { '14,7': 1 }), // il Custode sta su un podio: ci si sale dalla scala a sud
     start: { x: 1, y: 1, dir: 4 },
     up: 1,
