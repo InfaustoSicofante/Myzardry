@@ -10,6 +10,24 @@ const EYE = 1.0;
 export const STEP_H = WALL_H / 4;
 export const DIRS = DIRS8;
 
+/** Rumore di valore 3D, deterministico, tra 0 e 1 (due ottave). */
+function rockNoise(x: number, y: number, z: number) {
+  const hash = (i: number, j: number, k: number) => {
+    let n = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 2147483647);
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+  };
+  const oct = (x: number, y: number, z: number) => {
+    const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z);
+    const fx = x - i, fy = y - j, fz = z - k;
+    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy), sz = fz * fz * (3 - 2 * fz);
+    const l = (a: number, b: number, t: number) => a + (b - a) * t;
+    const c = (dj: number, dk: number) => l(hash(i, j + dj, k + dk), hash(i + 1, j + dj, k + dk), sx);
+    return l(l(c(0, 0), c(1, 0), sy), l(c(0, 1), c(1, 1), sy), sz);
+  };
+  return oct(x * 1.3, y * 1.3, z * 1.3) * 0.65 + oct(x * 3.1 + 7, y * 3.1, z * 3.1 + 3) * 0.35;
+}
+
 export class DungeonView {
   renderer: THREE.WebGLRenderer;
   scene = new THREE.Scene();
@@ -28,6 +46,8 @@ export class DungeonView {
   private yaw = 0;
   private clock = new THREE.Clock();
   private alt?: string[];
+  /** Quanto le pareti sembrano roccia di caverna (0 = muri lisci). */
+  rough = 0.8;
   private eyeY = EYE;
 
   constructor(container: HTMLElement, private map: string[]) {
@@ -83,18 +103,54 @@ export class DungeonView {
     let maxAlt = 0;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (this.map[y][x] !== '#') maxAlt = Math.max(maxAlt, altAt(alt, x, y));
     const CEIL = WALL_H + maxAlt * STEP_H;
+    // i muri si raccolgono e si costruiscono alla fine, per sapere dove un muro prosegue dritto nel successivo
+    const walls: { x1: number; z1: number; x2: number; z2: number; cx: number; cz: number }[] = [];
     const addWall = (cx: number, cz: number, [ax, az, bx, bz]: number[]) => {
       // segmento in coordinate locali della cella (mezza cella = 1)
-      const x1 = cx + ax * h, z1 = cz + az * h, x2 = cx + bx * h, z2 = cz + bz * h;
-      const len = Math.hypot(x2 - x1, z2 - z1);
-      const geo = new THREE.PlaneGeometry(len, CEIL);
-      const uv = geo.attributes.uv;
-      for (let i = 0; i < uv.count; i++) { uv.setX(i, uv.getX(i) * len / CELL); uv.setY(i, uv.getY(i) * CEIL / WALL_H); }
-      const m = new THREE.Mesh(geo, wallMat);
-      m.position.set((x1 + x2) / 2, CEIL / 2, (z1 + z2) / 2);
-      m.rotation.y = Math.atan2(-(z2 - z1), x2 - x1);
-      this.level.add(m);
+      walls.push({ x1: cx + ax * h, z1: cz + az * h, x2: cx + bx * h, z2: cz + bz * h, cx, cz });
     };
+    const buildWalls = () => {
+      const rough = this.rough;
+      const pk = (x: number, z: number, dx: number, dz: number) => {
+        if (dx < -1e-6 || (Math.abs(dx) < 1e-6 && dz < 0)) { dx = -dx; dz = -dz; } // direzione senza verso
+        return `${Math.round(x * 100)},${Math.round(z * 100)},${Math.round(dx * 100)},${Math.round(dz * 100)}`;
+      };
+      const ends = new Map<string, number>();
+      for (const w of walls) {
+        const len = Math.hypot(w.x2 - w.x1, w.z2 - w.z1), dx = (w.x2 - w.x1) / len, dz = (w.z2 - w.z1) / len;
+        for (const k of [pk(w.x1, w.z1, dx, dz), pk(w.x2, w.z2, dx, dz)]) ends.set(k, (ends.get(k) ?? 0) + 1);
+      }
+      for (const w of walls) {
+        const { x1, z1, x2, z2 } = w;
+        const len = Math.hypot(x2 - x1, z2 - z1), dx = (x2 - x1) / len, dz = (z2 - z1) / len;
+        const segW = rough ? Math.max(1, Math.round(len / 0.22)) : 1, segH = rough ? Math.max(1, Math.round(CEIL / 0.22)) : 1;
+        const geo = new THREE.PlaneGeometry(len, CEIL, segW, segH);
+        const uv = geo.attributes.uv;
+        for (let i = 0; i < uv.count; i++) { uv.setX(i, uv.getX(i) * len / CELL); uv.setY(i, uv.getY(i) * CEIL / WALL_H); }
+        geo.rotateY(Math.atan2(-(z2 - z1), x2 - x1));
+        geo.translate((x1 + x2) / 2, CEIL / 2, (z1 + z2) / 2);
+        if (rough) {
+          // roccia irregolare: i vertici sporgono verso il corridoio secondo un rumore fisso nel mondo,
+          // cosi' muri vicini combaciano e la forma resta uguale a ogni visita; la griglia non cambia
+          let nx = dz, nz = -dx;
+          if (nx * (w.cx - (x1 + x2) / 2) + nz * (w.cz - (z1 + z2) / 2) < 0) { nx = -nx; nz = -nz; }
+          const open1 = (ends.get(pk(x1, z1, dx, dz)) ?? 0) < 2, open2 = (ends.get(pk(x2, z2, dx, dz)) ?? 0) < 2;
+          const pos = geo.attributes.position;
+          for (let i = 0; i < pos.count; i++) {
+            const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+            const u = ((px - x1) * dx + (pz - z1) * dz) / len; // 0..1 lungo il muro
+            // agli spigoli liberi la roccia torna al filo del muro, per non aprire fessure
+            const taper = Math.min(open1 ? Math.min(1, u * len / 0.5) : 1, open2 ? Math.min(1, (1 - u) * len / 0.5) : 1);
+            const edgeY = Math.min(1, py / 0.25, (CEIL - py) / 0.25); // e al pavimento e al soffitto quasi
+            const d = rough * 0.42 * rockNoise(px, py, pz) * taper * (0.35 + 0.65 * Math.max(0, edgeY));
+            pos.setXYZ(i, px + nx * d, py, pz + nz * d);
+          }
+          geo.computeVertexNormals();
+        }
+        this.level.add(new THREE.Mesh(geo, wallMat));
+      }
+    };
+
     const floored = new Set<string>();
     const addFloor = (x: number, y: number) => {
       const k = `${x},${y}`;
@@ -161,6 +217,7 @@ export class DungeonView {
         o.userData.y0 = o.position.y;
       }
     }
+    buildWalls();
   }
 
   private buildCell(ch: string, x: number, y: number, cx: number, cz: number, fy: number, CEIL: number, k: {

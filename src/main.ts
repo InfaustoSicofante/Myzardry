@@ -77,7 +77,7 @@ function setLevel(n: number) {
     const d = MONSTERS[LEVELS[n].bosses[k] ?? 'custode'];
     return { sprite: d.sprite ?? d.id, tint: d.tint ?? 0xbbbbbb };
   };
-  view.setMap(MAP, LEVELS[s.floor].alt);
+  view.rough = LEVELS[s.floor].rough ?? 0.8; view.setMap(MAP, LEVELS[s.floor].alt);
 }
 const bossAt = (k: string) => { const id = lvl().bosses[k]; return id && !s.bosses.includes(id) ? id : null; };
 function save(silent = false) {
@@ -841,7 +841,7 @@ function pullLever() {
   if (!rotors.length) { log('La leva gira a vuoto.', 'dim'); return; }
   rot[key] = ((rot[key] ?? 0) + 1) % 4;
   MAP = levelMap(lvl(), rot);
-  view.setMap(MAP, LEVELS[s.floor].alt);
+  view.rough = LEVELS[s.floor].rough ?? 0.8; view.setMap(MAP, LEVELS[s.floor].alt);
   sfx('trap'); setTimeout(() => sfx('boulder'), 250); view.hit();
   log('Abbassate la leva: con un boato di pietra una sezione del dungeon ruota di un quarto di giro.', 'magic');
   explore(); renderHud();

@@ -22,7 +22,8 @@ export interface LevelDef {
   rotors?: Rotor[];                     // sezioni quadrate che ruotano di 90° azionando una leva 'L'
   tips?: Record<string, string>;        // cella -> consiglio mostrato la prima volta che ci si passa (tutorial)
   npcs?: Record<string, string>;        // cella 'N' -> personaggio non giocante
-  alt?: string[];                       // altezza del pavimento in gradini, una cifra 0-4 per cella (manca = tutto 0)
+  alt?: string[];
+  rough?: number;                       // pareti da caverna: 0 lisce, 1 roccia viva (manca = 0.8)                       // altezza del pavimento in gradini, una cifra 0-4 per cella (manca = tutto 0)
 }
 
 /** Griglia delle altezze: tutto a 0 tranne le celle elencate ('x,y' -> gradini, 0-4). */
@@ -119,6 +120,7 @@ export const LEVELS: Record<number, LevelDef> = {
   [TUTORIAL]: {
     name: 'Galleria dei Novizi',
     map: NOVIZI,
+    rough: 0.6,
     alt: alza(NOVIZI, tratto(1, 7, 3, 2)), // la galleria sale di mezzo muro prima delle scale
     start: { x: 1, y: 1, dir: 2 },
     up: 'town', down: 0,
@@ -141,6 +143,7 @@ export const LEVELS: Record<number, LevelDef> = {
   0: {
     name: 'Atrio delle Vestigia',
     map: ATRIO,
+    rough: 0.35, // il tempio e' scavato e squadrato, ma vecchio
     alt: alza(ATRIO, { '9,1': 2, '17,9': 1, '9,17': 1 }), // i boss delle ali stanno su un podio
     start: { x: 7, y: 7, dir: 2 },
     arrive: { x: 13, y: 11, dir: 6 },
@@ -155,6 +158,7 @@ export const LEVELS: Record<number, LevelDef> = {
   1: {
     name: 'Sacrario delle Vestigia',
     map: SACRARIO,
+    rough: 0.45,
     alt: alza(SACRARIO, { '9,1': 2, '17,12': 1 }),
     start: { x: 7, y: 7, dir: 2 },
     arrive: { x: 11, y: 11, dir: 6 },
@@ -173,6 +177,7 @@ export const LEVELS: Record<number, LevelDef> = {
   2: {
     name: 'Piano 1',
     map: FLOOR1,
+    rough: 1,
     alt: alza(FLOOR1, { '14,7': 1 }), // il Custode sta su un podio: ci si sale dalla scala a sud
     start: { x: 1, y: 1, dir: 4 },
     up: 1,
