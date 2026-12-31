@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Abissi di Morvane – Editor dei mostri</title>
+  <meta name="claude:search" content="Editor dei mostri per un dungeon crawler in prima persona. Si scelgono immagine, sagoma, tinta, punti vita, attacco, difesa, bottino e mosse speciali, si guarda il mostro su sfondi colorati e nel dungeon 3D, e si simulano scontri di prova. Aspetto scuro da pergamena, simile a un bestiario modificabile." />
+  <link rel="stylesheet" href="./src/editor/editor.css" />
+  <link rel="stylesheet" href="./src/editor/monsters.css" />
+</head>
+<body>
+  <header>
+    <h1>Editor dei mostri</h1>
+    <a id="maplink" class="btn" href="./editor.html" hidden>Editor delle mappe</a>
+    <div class="spacer"></div>
+    <span id="srcstatus"></span>
+  </header>
+  <main>
+    <aside id="left">
+      <div class="btns"><button id="new">Nuovo mostro</button><button id="import">Importa…</button></div>
+      <input type="file" id="importfile" accept=".json,application/json" hidden />
+      <div id="list"></div>
+    </aside>
+
+    <div id="center">
+      <div id="viewbar">
+        <span>Sfondo</span><span id="bgs"></span>
+        <input type="color" id="bgcustom" value="#7a4fd0" title="Scegli un colore" aria-label="Colore dello sfondo" />
+        <label><input type="checkbox" id="showmask" /> Solo sagoma</label>
+        <label><input type="checkbox" id="showorig" /> Originale sotto</label>
+        <label>Zoom <input type="range" id="zoom" min="1" max="5" step="0.25" value="1" /></label>
+        <button id="fight" class="primary">Guarda nel dungeon</button>
+      </div>
+      <div id="stagebox"><canvas id="sprite"></canvas><p id="noimg" hidden>Nessuna immagine. Trascinane una qui o usa «Carica immagine».</p></div>
+      <div id="imgbar">
+        <div class="row">
+          <button id="load">Carica immagine…</button><input type="file" id="loadfile" accept="image/png,image/jpeg,image/webp" hidden />
+          <span class="btns" id="tools">
+            <button data-tool="look">Guarda</button><button data-tool="fill">Riempi</button><button data-tool="erase">Cancella</button>
+          </span>
+          <label>Pennello <input type="range" id="brush" min="2" max="40" value="10" /></label>
+          <button id="undo" title="Ctrl+Z">Annulla tratto</button>
+          <button id="clearov">Togli i ritocchi</button>
+          <span id="solid"></span>
+        </div>
+        <div id="sliders"></div>
+        <p class="tip" id="imgnote"></p>
+      </div>
+    </div>
+
+    <aside id="right">
+      <div id="form"></div>
+      <section>
+        <h2>Dove compare</h2>
+        <div id="where" class="tip"></div>
+      </section>
+      <section>
+        <h2>Scontro di prova</h2>
+        <div class="row">
+          <label>Livello del party <input type="number" id="simlevel" min="1" max="20" value="1" /></label>
+          <label>Gruppi <input type="number" id="simgroups" min="1" max="4" value="1" /></label>
+          <button id="sim">Simula 300 scontri</button>
+        </div>
+        <div id="simout" class="tip">Il party di partenza attacca e basta, senza abilità né cure: serve a confrontare i mostri tra loro.</div>
+      </section>
+      <section>
+        <h2>Controllo</h2>
+        <div id="problems"></div>
+      </section>
+      <section>
+        <h2>Salva</h2>
+        <div class="btns">
+          <button id="save" class="primary" hidden>Salva nel gioco</button>
+          <button id="pack">Scarica mostro (.json)</button>
+          <button id="png">Scarica immagine</button>
+          <button id="copyts">Copia come TypeScript</button>
+          <button id="revert">Scarta le modifiche</button>
+          <button id="delete">Elimina</button>
+        </div>
+        <p class="tip" id="savehelp"></p>
+      </section>
+    </aside>
+  </main>
+  <dialog id="ask">
+    <form method="dialog">
+      <h2 id="asktitle"></h2>
+      <p id="asktext"></p>
+      <div id="askfields">
+        <label class="row">Nome <input id="newname" autocomplete="off" /></label>
+        <label class="row">Identificativo <input id="newid" autocomplete="off" spellcheck="false" /></label>
+        <p class="tip">L'identificativo è il nome nel codice e nel file dell'immagine: lettere minuscole, cifre e _. Dopo non si cambia, perché i salvataggi lo usano.</p>
+      </div>
+      <p id="askerr" class="bad"></p>
+      <div class="btns"><button value="cancel" formnovalidate>Annulla</button><button id="askok" value="ok" class="primary"></button></div>
+    </form>
+  </dialog>
+  <div id="arena" hidden>
+    <div id="arenaview"></div>
+    <div id="arenabar">
+      <label>Piano <select id="arenafloor"></select></label>
+      <label>Gruppi <input type="number" id="arenagroups" min="1" max="4" value="1" /></label>
+      <button id="arenahit">Colpisci</button>
+      <span class="spacer"></span><button id="arenaclose">Chiudi (Esc)</button>
+    </div>
+  </div>
+  <div id="toast"></div>
+  <script type="module" src="./src/editor/monsters.ts"></script>
+</body>
+</html>

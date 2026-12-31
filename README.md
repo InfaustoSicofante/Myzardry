@@ -12,6 +12,36 @@ npm run build    # build web in dist/
 ./scripts-pack.sh && npx @electron/packager release/app "Abissi di Morvane" --platform=win32 --arch=x64 --out=release/out
 ```
 
+## Editor delle mappe
+
+```
+npm run editor   # apre l'editor nel browser (http://localhost:5173/editor.html)
+```
+
+- **Disegno:** matita, linea (a 45° col pavimento scava un corridoio diagonale valido), rettangolo, stanza, riempimento, preleva; tutte le caselle del gioco, compresi bracieri, porte a chiave, PNG, scale con dislivello, colonne, statue e altari.
+- **Altezza:** alza il pavimento da 0 a 4 gradini (campo `alt`); i gradoni si vedono in arancione e le scale `S` vengono controllate.
+- **Selezione:** copia, taglia, incolla, ruota e specchia pezzi di mappa insieme ad altezze e dati delle caselle.
+- **Ispeziona:** su una casella sceglie il boss e il nome della prova, i gruppi dello scontro fisso, il contenuto dello scrigno, il personaggio, il consiglio del tutorial e il quadrato della sezione rotante di una leva.
+- **Piano:** nome, piano sopra e sotto, incontri casuali; anteprima delle sezioni rotanti; passeggiata in prima persona con il motore del gioco.
+- **Controllo:** diagonali, caselle irraggiungibili, porte sospese, scale, sezioni rotanti, mostri e oggetti inesistenti, voci rimaste su caselle sbagliate.
+- **Salva nel gioco** riscrive solo la mappa e i campi cambiati del `LevelDef` in `src/levels.ts` (commenti e campi scritti a mano restano); **Crea nel gioco** aggiunge un piano nuovo. Funzionano solo con `npm run editor`.
+
+`npm run build:editor` produce una versione autonoma in `dist-editor/`, senza salvataggio nei file.
+
+## Editor dei mostri
+
+```
+npm run mostri   # apre l'editor nel browser (http://localhost:5173/mostri.html)
+```
+
+- **Scheda:** nomi, tinta, punti vita, attacco, difesa, danno, quantità, comportamento, mossa speciale e ricompense di `MONSTERS` in `src/data.ts`.
+- **Immagine:** carica un'illustrazione su fondo uniforme (o già scontornata) e ne ricava una sagoma piena. «Chiudi fessure» chiude le interruzioni del contorno, «Soglia sfondo» toglie aloni e polvere, «Riempi» e «Cancella» ritoccano a mano. Tonalità e saturazione cambiano i colori.
+- **Sfondi:** colori, scacchiera, sola sagoma; «Guarda nel dungeon» usa il motore del gioco su un piano a scelta.
+- **Scontro di prova:** 300 combattimenti con le regole vere e il party di partenza al livello scelto, senza abilità né cure.
+- **Salva nel gioco** riscrive solo i campi cambiati in `src/data.ts`, l'immagine in `public/assets/mon`, l'originale e i valori del taglio in `art/mostri`. **Elimina** si rifiuta se il mostro è ancora usato. Per mettere un mostro in un piano si usa l'editor delle mappe.
+
+`npm run build:mostri` produce la versione autonoma in `dist-mostri/`, che esporta un file `.json` da importare qui. `npm run test:mostri` controlla dati, immagini opache e riscrittura del sorgente.
+
 ## Comandi di gioco
 
 W/S avanti e indietro, A/D passo laterale, Q/E ruota, M mappa, I equipaggiamento e abilità, P salva, Invio sulle scale, 1-4 azioni in combattimento, R ripeti round, V velocità, N audio, H aiuto.
