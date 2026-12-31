@@ -1,0 +1,7 @@
+{
+  "guscio": {"threshold":18,"gap":4,"hole":0,"speck":40,"crop":[0,29,345,341]},
+  "minatore": {"threshold":18,"gap":8,"hole":0,"speck":40,"crop":[0,0,274,456]},
+  "falena": {"threshold":100,"gap":4,"hole":0,"speck":600,"crop":[25,22,341,341]},
+  "mastino": {"threshold":18,"gap":8,"hole":0,"speck":40,"crop":[0,0,351,469]},
+  "custode": {"threshold":18,"gap":8,"hole":0,"speck":40,"crop":[0,0,349,495]}
+}

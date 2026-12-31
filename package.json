@@ -9,6 +9,9 @@
     "preview": "vite preview",
     "editor": "vite --open /editor.html",
     "build:editor": "EDITOR=1 vite build && mkdir -p dist-editor/assets && cp -r public/assets/tex public/assets/mon dist-editor/assets/",
+    "mostri": "vite --open /mostri.html",
+    "build:mostri": "EDITOR=mostri vite build && mkdir -p dist-mostri/assets && cp -r public/assets/tex public/assets/mon dist-mostri/assets/",
+    "test:mostri": "rolldown tools/test-mostri.ts --file node_modules/.cache/test-mostri.mjs --platform node > /dev/null && node node_modules/.cache/test-mostri.mjs",
     "test:bottino": "rolldown tools/test-bottino.ts --file node_modules/.cache/test-bottino.mjs --platform node > /dev/null && node node_modules/.cache/test-bottino.mjs",
     "test:regole": "rolldown tools/test-regole.ts --file node_modules/.cache/test-regole.mjs --platform node > /dev/null && node node_modules/.cache/test-regole.mjs",
     "test:rilievo": "rolldown tools/test-rilievo.ts --file node_modules/.cache/test-rilievo.mjs --platform node > /dev/null && node node_modules/.cache/test-rilievo.mjs"

@@ -28,6 +28,20 @@ npm run editor   # apre l'editor nel browser (http://localhost:5173/editor.html)
 
 `npm run build:editor` produce una versione autonoma in `dist-editor/`, senza salvataggio nei file.
 
+## Editor dei mostri
+
+```
+npm run mostri   # apre l'editor nel browser (http://localhost:5173/mostri.html)
+```
+
+- **Scheda:** nomi, tinta, punti vita, attacco, difesa, danno, quantità, comportamento, mossa speciale e ricompense di `MONSTERS` in `src/data.ts`.
+- **Immagine:** carica un'illustrazione su fondo uniforme (o già scontornata) e ne ricava una sagoma piena. «Chiudi fessure» chiude le interruzioni del contorno, «Soglia sfondo» toglie aloni e polvere, «Riempi» e «Cancella» ritoccano a mano. Tonalità e saturazione cambiano i colori.
+- **Sfondi:** colori, scacchiera, sola sagoma; «Guarda nel dungeon» usa il motore del gioco su un piano a scelta.
+- **Scontro di prova:** 300 combattimenti con le regole vere e il party di partenza al livello scelto, senza abilità né cure.
+- **Salva nel gioco** riscrive solo i campi cambiati in `src/data.ts`, l'immagine in `public/assets/mon`, l'originale e i valori del taglio in `art/mostri`. **Elimina** si rifiuta se il mostro è ancora usato. Per mettere un mostro in un piano si usa l'editor delle mappe.
+
+`npm run build:mostri` produce la versione autonoma in `dist-mostri/`, che esporta un file `.json` da importare qui. `npm run test:mostri` controlla dati, immagini opache e riscrittura del sorgente.
+
 ## Comandi di gioco
 
 W/S avanti e indietro, A/D passo laterale, Q/E ruota, M mappa, I equipaggiamento e abilità, P salva, Invio sulle scale, 1-4 azioni in combattimento, R ripeti round, V velocità, N audio, H aiuto.

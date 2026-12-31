@@ -251,6 +251,12 @@ export function jsLiteral(v: unknown, indent = '', width = 110): string {
 export function setLevelFields(src: string, label: string, fields: Record<string, unknown>): string {
   const obj = findLevelObject(src, label);
   if (!obj) throw new Error(`Livello con map: ${label} non trovato`);
+  return setObjectFields(src, obj, fields);
+}
+
+/** Come setLevelFields, per un oggetto qualsiasi del sorgente (graffe in obj.open e obj.close). */
+export function setObjectFields(src: string, obj: { open: number; close: number }, fields: Record<string, unknown>,
+  literal: (key: string, v: unknown, indent: string) => string = (k, v, indent) => jsLiteral(v, indent, 110 - k.length - 2)): string {
   const props = objectProps(src, obj.open, obj.close);
   const lineStart = src.lastIndexOf('\n', props[0]?.start ?? obj.open) + 1;
   const indent = props.length ? /^[ \t]*/.exec(src.slice(lineStart))![0] : '    ';
@@ -266,7 +272,7 @@ export function setLevelFields(src: string, label: string, fields: Record<string
       if (/^\s*$/.test(src.slice(ls, from)) && /^\s*(\/\/.*)?$/.test(src.slice(to, le < 0 ? src.length : le))) { from = ls - 1; to = le < 0 ? src.length : le; }
       else while (src[to] === ' ') to++;
       edits.push({ from, to, text: '' });
-    } else if (p) edits.push({ from: p.valueStart, to: p.end, text: jsLiteral(v, indent, 110 - k.length - 2) });
+    } else if (p) edits.push({ from: p.valueStart, to: p.end, text: literal(k, v, indent) });
     else if (v !== undefined) missing.push(k);
   }
   if (missing.length) {
@@ -274,7 +280,7 @@ export function setLevelFields(src: string, label: string, fields: Record<string
     let at = obj.close;
     while (at > obj.open && /\s/.test(src[at - 1])) at--;
     const comma = src[at - 1] === ',' || src[at - 1] === '{' ? '' : ',';
-    edits.push({ from: at, to: at, text: comma + missing.map(k => `\n${indent}${k}: ${jsLiteral(fields[k], indent, 110 - k.length - 2)},`).join('') });
+    edits.push({ from: at, to: at, text: comma + missing.map(k => `\n${indent}${k}: ${literal(k, fields[k], indent)},`).join('') });
   }
   edits.sort((a, b) => b.from - a.from);
   for (const e of edits) src = src.slice(0, e.from) + e.text + src.slice(e.to);

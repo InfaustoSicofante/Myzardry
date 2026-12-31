@@ -253,6 +253,14 @@ export function monsterTexture(id: string) {
   return t;
 }
 
+/** Sostituisce l'immagine di un mostro (l'editor la usa per provare una bozza nel motore del gioco). */
+export function setMonsterImage(id: string, c: HTMLCanvasElement) {
+  spriteCache.get(id)?.dispose();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.userData.aspect = c.width / c.height;
+  spriteCache.set(id, tex);
+}
+
 // ---- Rilievo e luci ----------------------------------------------------------------
 
 const normalCache = new Map<string, { map: THREE.Texture; normal: THREE.CanvasTexture }>();

@@ -26,7 +26,9 @@ Tutti i mostri usati hanno nomi originali di questo gioco.
 | public/assets/mon/mastino.png | Monster basic v21 / Hell Hound (ricolorato) |
 | public/assets/mon/custode.png | Monster basic v21 / Iron Golem (ricolorato) |
 
-Le immagini sono state ridimensionate e scontornate con `tools/prep_assets.py`.
+Le immagini sono state ridimensionate con `tools/prep_assets.py`; gli originali dei mostri su fondo nero sono in
+`art/mostri` con lo stesso nome, e le sagome sono fatte con l'editor dei mostri (`npm run mostri`). Chi aggiunge un mostro
+con un'immagine nuova aggiunge qui la sua riga.
 
 ## Effetti sonori
 
